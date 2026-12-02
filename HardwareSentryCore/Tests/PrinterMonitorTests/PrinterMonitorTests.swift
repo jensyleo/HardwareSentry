@@ -1,5 +1,6 @@
 import CCUPS
 import Foundation
+import Network
 import SentryTestSupport
 import SignalCore
 import SentryContract
@@ -568,5 +569,207 @@ struct PrintJobTests {
         #expect(events[PrinterEvent.jobCanceled.rawValue] == false)
 
         #expect(Set(PrinterMonitor.fields.map(\.name)) == Set(PrinterField.allCases.map(\.rawValue)))
+    }
+}
+
+@Suite("PrinterMonitor · a driver is not a printer")
+struct PrinterPresenceTests {
+    private func run(_ script: [PrinterSourceEvent]) async -> [NotificationEvent] {
+        let delivery = CollectingDelivery()
+        let dispatcher = NotificationDispatcher(delivery: delivery)
+        let monitor = PrinterMonitor(
+            source: ScriptedPrinterSource(script: script),
+            context: MonitorContext(dispatcher: dispatcher, category: PrinterMonitor.category, announcesWhatIsAlreadyThere: true)
+        )
+        await monitor.start()
+        await settle()
+        await monitor.stop()
+        return await delivery.events
+    }
+
+    private func queue(_ name: String, present: Bool, reasons: String = "none") -> PrinterSnapshot {
+        PrinterSnapshot(name: name, isDefault: false, stateReasons: reasons, isRejectingJobs: false, isPresent: present)
+    }
+
+    @Test("a queue whose printer is not there is not announced at launch")
+    func absentIsSilentAtLaunch() async {
+        let events = await run([.snapshot([queue("Office", present: false)])])
+        #expect(events.isEmpty)
+    }
+
+    @Test("a printer that is there is announced as connected")
+    func presentIsAnnounced() async {
+        let events = await run([.snapshot([queue("Office", present: true)])])
+        #expect(events.map(\.name) == [PrinterEvent.connected.rawValue])
+    }
+
+    @Test("the printer being plugged in later is announced as connected")
+    func appearsLater() async {
+        let events = await run([
+            .snapshot([queue("Office", present: false)]),
+            .snapshot([queue("Office", present: true)])
+        ])
+        #expect(events.map(\.name) == [PrinterEvent.connected.rawValue])
+    }
+
+    @Test("the printer going away is announced as disconnected")
+    func goesAway() async {
+        let events = await run([
+            .snapshot([queue("Office", present: true)]),
+            .snapshot([queue("Office", present: false)])
+        ])
+        #expect(events.map(\.name) == [PrinterEvent.connected.rawValue, PrinterEvent.disconnected.rawValue])
+    }
+
+    @Test("nothing else is said about a printer that is not there")
+    func absentSaysNothingElse() async {
+        let events = await run([
+            .snapshot([queue("Office", present: false)]),
+            .snapshot([queue("Office", present: false, reasons: "media-empty-error")])
+        ])
+        #expect(events.isEmpty)
+    }
+
+    @Test("jobs for a printer that is not there are not reported")
+    func absentJobsAreSilent() async {
+        let job = PrintJob(id: 7, title: "x", printerName: "Office", user: nil, sizeKilobytes: nil, state: .pending, priority: 50)
+        let events = await run([
+            .snapshot([queue("Office", present: false)]),
+            .jobs(active: [], recentlyEnded: []),
+            .jobs(active: [job], recentlyEnded: [])
+        ])
+        #expect(events.isEmpty)
+    }
+}
+
+@Suite("PrinterReach · where a printer is")
+struct PrinterReachTests {
+    @Test("a USB address names the model and the serial")
+    func usb() {
+        let reach = PrinterReach.from(deviceURI: "usb://HP/LaserJet%20Pro%20MFP%20M130fw?serial=ABC123")
+        #expect(reach == .usb(model: "LaserJet Pro MFP M130fw", serial: "ABC123"))
+    }
+
+    @Test("network addresses get their port, or the usual one")
+    func network() {
+        #expect(PrinterReach.from(deviceURI: "ipp://10.0.0.5/ipp/print") == .tcp(host: "10.0.0.5", port: 631))
+        #expect(PrinterReach.from(deviceURI: "socket://printer.local:9100") == .tcp(host: "printer.local", port: 9100))
+        #expect(PrinterReach.from(deviceURI: "lpd://10.0.0.5/queue") == .tcp(host: "10.0.0.5", port: 515))
+    }
+
+    @Test("an AirPrint address is a Bonjour service")
+    func bonjour() {
+        let reach = PrinterReach.from(deviceURI: "dnssd://Brother%20HL-L2350DW%20series._ipp._tcp.local./?uuid=1234")
+        #expect(reach == .bonjour(name: "Brother HL-L2350DW series", type: "_ipp._tcp", domain: "local"))
+    }
+
+    @Test("an address nobody can judge is taken to be there")
+    func unknown() {
+        #expect(PrinterReach.from(deviceURI: "file:///dev/null") == .unknown)
+        #expect(PrinterReach.from(deviceURI: nil) == .unknown)
+    }
+}
+
+@Suite("PrinterPresenceRules · is the cabled printer plugged in")
+struct PrinterPresenceRulesTests {
+    private let device = USBPrinterDevice(name: "LaserJet Pro MFP M130fw", vendor: "HP", serial: "ABC123")
+
+    @Test("matched by serial number")
+    func bySerial() {
+        #expect(PrinterPresenceRules.usbIsPresent(model: "Other", serial: "abc123", devices: [device], usbQueueCount: 2))
+    }
+
+    @Test("matched by model name, however it is spelled")
+    func byModel() {
+        #expect(PrinterPresenceRules.usbIsPresent(model: "LaserJet Pro MFP M130fw", serial: nil, devices: [device], usbQueueCount: 2))
+        #expect(PrinterPresenceRules.usbIsPresent(model: "laserjet-pro-mfp-m130fw", serial: nil, devices: [device], usbQueueCount: 2))
+    }
+
+    @Test("nothing plugged in means nothing there")
+    func none() {
+        #expect(!PrinterPresenceRules.usbIsPresent(model: "LaserJet", serial: "ABC123", devices: [], usbQueueCount: 1))
+    }
+
+    @Test("one queue and one printer are taken to be each other when nothing else matches")
+    func onlyOne() {
+        #expect(PrinterPresenceRules.usbIsPresent(model: "Renamed", serial: nil, devices: [device], usbQueueCount: 1))
+        #expect(!PrinterPresenceRules.usbIsPresent(model: "Renamed", serial: nil, devices: [device], usbQueueCount: 2))
+    }
+}
+
+struct FixedProbe: PrinterReachProbe {
+    let answers: @Sendable () -> [Bool]
+    func isPresent(_ reach: PrinterReach, usbQueueCount: Int) async -> Bool { answers().first ?? true }
+}
+
+final class Script: @unchecked Sendable {
+    private let lock = NSLock()
+    private var queue: [Bool]
+    init(_ answers: [Bool]) { queue = answers }
+    func next() -> [Bool] {
+        lock.lock(); defer { lock.unlock() }
+        let value = queue.isEmpty ? [] : [queue.removeFirst()]
+        return value
+    }
+}
+
+@Suite("PrinterPresenceTracker · steady answers")
+struct PrinterPresenceTrackerTests {
+    private func look(_ answers: [Bool]) async -> [Bool] {
+        let script = Script(answers)
+        let tracker = PrinterPresenceTracker(probe: FixedProbe(answers: { script.next() }))
+        var seen: [Bool] = []
+        for _ in answers {
+            let result = await tracker.resolve([PrinterSnapshot(name: "P", isDefault: false, stateReasons: "none", isRejectingJobs: false, deviceURI: "ipp://10.0.0.9/ipp")])
+            seen.append(result[0].isPresent)
+        }
+        return seen
+    }
+
+    @Test("the first look decides: a printer that is not there is not there")
+    func firstLook() async {
+        #expect(await look([false]) == [false])
+    }
+
+    @Test("one missed answer does not make a printer leave")
+    func oneMissIsForgiven() async {
+        #expect(await look([true, false, true]) == [true, true, true])
+    }
+
+    @Test("two missed answers in a row do")
+    func twoMissesLeave() async {
+        #expect(await look([true, false, false]) == [true, true, false])
+    }
+
+    @Test("a printer that was absent is present the moment it answers")
+    func comesBackAtOnce() async {
+        #expect(await look([false, true]) == [false, true])
+    }
+}
+
+@Suite("SystemPrinterProbe · against the real machine")
+struct SystemPrinterProbeTests {
+    @Test("reading the USB ports does not fail, whatever is plugged in")
+    func usbRegistryReads() {
+        _ = SystemPrinterProbe.usbPrinters()
+    }
+
+    @Test("a port nobody listens on is not a printer, a port somebody does is")
+    func realConnections() async throws {
+        let probe = SystemPrinterProbe(timeout: .seconds(2))
+        let listener = try NWListener(using: .tcp, on: NWEndpoint.Port(rawValue: 39731)!)
+        listener.newConnectionHandler = { $0.cancel() }
+        listener.start(queue: .global())
+        defer { listener.cancel() }
+
+        // The listener takes a moment to start; ask until it answers, for a few seconds at most.
+        var answered = false
+        for _ in 0..<20 where !answered {
+            answered = await probe.isPresent(.tcp(host: "127.0.0.1", port: 39731), usbQueueCount: 0)
+            if !answered { try await Task.sleep(for: .milliseconds(300)) }
+        }
+        #expect(answered)
+        #expect(await probe.isPresent(.tcp(host: "127.0.0.1", port: 39732), usbQueueCount: 0) == false)
+        #expect(await probe.isPresent(.unknown, usbQueueCount: 0))
     }
 }

@@ -5,6 +5,19 @@ All notable changes to this project are documented here. The format loosely foll
 [semantic versioning](https://semver.org/). Everything before 0.2.0 is grouped under 0.1.0,
 the first tagged release.
 
+## [2.0.2] - 2026-12-02
+
+### Fixed
+
+- **A printer driver was announced as a printer connected.** Installing a printer's driver leaves a queue on
+  the Mac whether or not the printer is plugged in, switched on or on the network, and the opening
+  announcement treated every queue as a connected printer. A printer is now announced only while it is really
+  there — a cabled one found on the USB ports, a network or AirPrint one reached on its port — and nothing about
+  one that is not there is said: not its state, not its supplies, not its jobs. When it appears it is announced
+  as connected, and everything that follows from that is announced from then on. One missed answer is forgiven;
+  two in a row make a printer leave.
+- A test written for the USB module picture in 2.0.1 still expected the old one; it now checks the new one.
+
 ## [2.0.1] - 2026-11-25
 
 ### Fixed
