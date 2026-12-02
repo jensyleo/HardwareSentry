@@ -43,6 +43,8 @@ public actor PrinterMonitor: Monitor {
     /// Which supplies have already been reported low, keyed by printer and supply name.
     /// Without this, every poll while a cartridge is low would be another warning.
     private var reportedLowSupplies: Set<String> = []
+    /// The printers that are really there, as of the last look.
+    private var presentNames: Set<String>?
 
     private let supplyThreshold: Int
     private let supplyRecoveryMargin: Int
@@ -80,11 +82,19 @@ public actor PrinterMonitor: Monitor {
 
     private func handle(_ event: PrinterSourceEvent) async {
         switch event {
-        case .snapshot(let printers):
+        case .snapshot(let queues):
+            // Only a printer that is there counts. A queue stays on the Mac after the driver is installed
+            // whether or not the printer is plugged in, switched on or on this network; announcing it —
+            // or anything about it — would be reporting a driver, not hardware. When the printer does
+            // appear it is announced as connected, with everything that follows from that.
+            let printers = queues.filter(\.isPresent)
+            presentNames = Set(printers.map(\.name))
             await handleSnapshot(printers)
             await handleSupplies(printers)
         case .jobs(let active, let recentlyEnded):
-            await handleJobs(active: active, recentlyEnded: recentlyEnded)
+            // Before the first look at the printers nothing can be ruled out, so nothing is.
+            let isThere: (PrintJob) -> Bool = { [presentNames] in presentNames?.contains($0.printerName) ?? true }
+            await handleJobs(active: active.filter(isThere), recentlyEnded: recentlyEnded.filter(isThere))
         }
     }
 

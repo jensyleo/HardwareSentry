@@ -17,6 +17,15 @@ public struct PrinterSnapshot: Sendable, Equatable {
     public let capabilities: String?
     /// Toner, ink, staples — whatever the printer reports about its consumables.
     public let supplies: [PrinterSupply]
+    /// Where CUPS says the printer is: `usb://…`, `ipp://…`, `dnssd://…`. What is asked to find out whether
+    /// the printer itself is there, since a queue exists as soon as a driver is installed.
+    public let deviceURI: String?
+    /// Whether the printer itself can be reached right now, as opposed to only having a queue.
+    ///
+    /// A queue is what installing a driver leaves behind, and it stays whether or not the printer is
+    /// switched on, plugged in or on this network. Only a printer that is present is worth announcing —
+    /// this is a hardware monitor, and a driver is not hardware.
+    public let isPresent: Bool
 
     public init(
         name: String,
@@ -28,7 +37,9 @@ public struct PrinterSnapshot: Sendable, Equatable {
         connection: String? = nil,
         isShared: Bool = false,
         capabilities: String? = nil,
-        supplies: [PrinterSupply] = []
+        supplies: [PrinterSupply] = [],
+        deviceURI: String? = nil,
+        isPresent: Bool = true
     ) {
         self.name = name
         self.isDefault = isDefault
@@ -40,6 +51,17 @@ public struct PrinterSnapshot: Sendable, Equatable {
         self.isShared = isShared
         self.capabilities = capabilities
         self.supplies = supplies
+        self.deviceURI = deviceURI
+        self.isPresent = isPresent
+    }
+
+    /// The same printer, with the answer to whether it is there.
+    public func withPresence(_ present: Bool) -> PrinterSnapshot {
+        PrinterSnapshot(
+            name: name, isDefault: isDefault, stateReasons: stateReasons, isRejectingJobs: isRejectingJobs,
+            location: location, makeAndModel: makeAndModel, connection: connection, isShared: isShared,
+            capabilities: capabilities, supplies: supplies, deviceURI: deviceURI, isPresent: present
+        )
     }
 }
 

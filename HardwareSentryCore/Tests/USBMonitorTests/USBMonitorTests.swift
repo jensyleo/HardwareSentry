@@ -1141,7 +1141,7 @@ struct USBModuleIconTests {
         // Declaring one row per device class put a hub first, and the module list takes
         // the first event's artwork — so the whole of USB briefly became a hub. Network
         // fell into the same trap; this is the test that stops either happening again.
-        #expect(USBMonitor.icon == .asset("USB-On", in: .module))
+        #expect(USBMonitor.icon == .asset("USB-Module", in: .module))
         #expect(USBMonitor.icon != USBMonitor.events.first?.icon)
     }
 }

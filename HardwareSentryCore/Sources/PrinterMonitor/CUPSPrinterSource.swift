@@ -15,16 +15,19 @@ import Foundation
 /// (root-owned, mode 0600 — an ordinary process cannot even open it).
 public struct CUPSPrinterSource: PrinterSource {
     private let pollInterval: Duration
+    private let presence: PrinterPresenceTracker
 
-    public init(pollInterval: Duration = .seconds(8)) {
+    public init(pollInterval: Duration = .seconds(8), probe: any PrinterReachProbe = SystemPrinterProbe()) {
         self.pollInterval = pollInterval
+        self.presence = PrinterPresenceTracker(probe: probe)
     }
 
     public func changes() -> AsyncStream<PrinterSourceEvent> {
         AsyncStream { continuation in
-            let task = Task {
+            let task = Task { [presence] in
                 while !Task.isCancelled {
-                    continuation.yield(.snapshot(Self.collect()))
+                    // A queue is not a printer: each one is checked for its printer being there.
+                    continuation.yield(.snapshot(await presence.resolve(Self.collect())))
                     continuation.yield(.jobs(active: Self.activeJobs(), recentlyEnded: Self.endedJobs()))
                     try? await Task.sleep(for: pollInterval)
                 }
@@ -74,7 +77,8 @@ public struct CUPSPrinterSource: PrinterSource {
                     levels: option("marker-levels"),
                     types: option("marker-types"),
                     lowLevels: option("marker-low-levels")
-                )
+                ),
+                deviceURI: option("device-uri")
             ))
         }
         return result
