@@ -5,6 +5,14 @@ All notable changes to this project are documented here. The format loosely foll
 [semantic versioning](https://semver.org/). Everything before 0.2.0 is grouped under 0.1.0,
 the first tagged release.
 
+## [2.1.1] - 2026-12-08
+
+### Fixed
+
+- **The serial port line was missing after replugging a serial adapter.** macOS can take several seconds
+  to create the `/dev/cu.…` node after the USB device appears; the notice now waits up to six seconds
+  for it, on both arrival paths (it is held only for serial adapters that have no port yet).
+
 ## [2.1.0] - 2026-12-08
 
 ### Added
