@@ -439,7 +439,7 @@ private final class RegistryWatcher: @unchecked Sendable {
 
                 // A serial adapter's `/dev/cu.…` node is published by the serial driver a
                 // moment after the USB device itself (seen live, 2026-12-08: the notice
-                // went out without it on a replug). Wait briefly for it, then announce.
+                // went out without it on a replug). Wait for it (the replug case took longer than 2s), then announce.
                 if device.kind == .serialAdapter, device.detail.serialPorts.isEmpty {
                     let continuation = self.continuation
                     let queue = self.queue
@@ -553,6 +553,25 @@ private final class RegistryWatcher: @unchecked Sendable {
                             deviceProtocol: enriched.deviceProtocol,
                             interfaceClasses: enriched.interfaceClasses,
                             detail: enriched.detail.withHIDUsage(page: usage.page, usage: usage.usage)
+                        )
+                    }
+                }
+                // Same wait as the first-read path above: a serial adapter that reaches here
+                // (class not yet readable on a replug) publishes its `/dev/cu.…` node later.
+                if enriched.kind == .serialAdapter, enriched.detail.serialPorts.isEmpty {
+                    let ports = await Self.enrichedSerialPorts(
+                        vendorID: vendorID, productID: productID, locationID: locationID
+                    )
+                    if !ports.isEmpty {
+                        enriched = USBDevice(
+                            name: enriched.name,
+                            vendorName: enriched.vendorName,
+                            isHub: enriched.isHub,
+                            deviceClass: enriched.deviceClass,
+                            deviceSubClass: enriched.deviceSubClass,
+                            deviceProtocol: enriched.deviceProtocol,
+                            interfaceClasses: enriched.interfaceClasses,
+                            detail: enriched.detail.withSerialPorts(ports)
                         )
                     }
                 }
@@ -731,11 +750,11 @@ private final class RegistryWatcher: @unchecked Sendable {
     /// `IOHIDDevice` object rather than the disk description. A device that stays this
     /// way past `enrichedHIDUsage`'s own deadline is left exactly `.hid` — the honest,
     /// original answer, not a wrong specific guess.
-    /// Polls (up to ~2s) for the serial ports of the same device, re-finding it by identity each time.
+    /// Polls (up to ~6s) for the serial ports of the same device, re-finding it by identity each time.
     private static func enrichedSerialPorts(
         vendorID: UInt16?, productID: UInt16?, locationID: UInt32?
     ) async -> [String] {
-        for _ in 0..<50 {
+        for _ in 0..<120 {
             var iterator: io_iterator_t = 0
             if IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching(Self.deviceClass), &iterator) == KERN_SUCCESS {
                 defer { IOObjectRelease(iterator) }
@@ -747,7 +766,7 @@ private final class RegistryWatcher: @unchecked Sendable {
                     if !ports.isEmpty { return ports }
                 }
             }
-            try? await Task.sleep(nanoseconds: 40_000_000)
+            try? await Task.sleep(nanoseconds: 50_000_000)
         }
         return []
     }
