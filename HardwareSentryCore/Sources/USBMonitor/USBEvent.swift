@@ -63,6 +63,7 @@ public enum USBField: String, CaseIterable {
     case tunnel = "Tunnel"
     case failedPower = "FailedPower"
     case portInfo = "PortInfo"
+    case serialPort = "SerialPort"
 
     /// How the line is named in Settings → Events, under "Include in the message".
     var settingsTitle: String {
@@ -81,6 +82,7 @@ public enum USBField: String, CaseIterable {
         case .tunnel: return "USB4/Thunderbolt tunnel indicator"
         case .failedPower: return "Warn if device requested more power than the port could provide"
         case .portInfo: return "Port info (removable/built-in, connector type code)"
+        case .serialPort: return "Serial port path (/dev/cu.… for serial adapters)"
         }
     }
 
@@ -93,7 +95,7 @@ public enum USBField: String, CaseIterable {
         // device misbehaves.
         [
             .vendor, .deviceClass, .vidPid, .speed, .power, .medium,
-            .serialNumber, .firmwareVersion, .locationID
+            .serialNumber, .firmwareVersion, .locationID, .serialPort
         ].contains(self)
     }
 }

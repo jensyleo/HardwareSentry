@@ -691,6 +691,8 @@ public struct USBDeviceDetail: Sendable, Equatable {
     /// Storage device the heuristic did not recognise (most often a disk enclosure).
     public let massStorageHint: USBMassStorageHint?
     public let serialNumber: String?
+    /// Callout paths (`/dev/cu.…`) of the serial ports a serial adapter exposes; empty for anything else.
+    public let serialPorts: [String]
     /// The device release number, as major and minor halves of a BCD word.
     public let releaseVersion: UInt16?
     public let locationID: UInt32?
@@ -718,7 +720,7 @@ public struct USBDeviceDetail: Sendable, Equatable {
             productName: productName, vendorID: vendorID, productID: productID,
             speedCode: speedCode, requiredCurrent: requiredCurrent, availableCurrent: availableCurrent,
             requestedMoreThanAvailable: requestedMoreThanAvailable, mediumType: mediumType,
-            massStorageHint: hint, serialNumber: serialNumber, releaseVersion: releaseVersion,
+            massStorageHint: hint, serialNumber: serialNumber, serialPorts: serialPorts, releaseVersion: releaseVersion,
             locationID: locationID, configurationCount: configurationCount, specVersion: specVersion,
             isTunnelled: isTunnelled, isPortRemovable: isPortRemovable, connectorType: connectorType,
             hidUsagePage: hidUsagePage, hidUsage: hidUsage
@@ -728,12 +730,24 @@ public struct USBDeviceDetail: Sendable, Equatable {
     /// A copy with only the HID Usage Page/Usage changed — for the arrival-time retry
     /// that re-reads a HID device once its `IOHIDDevice` object has had time to publish
     /// them, the same reasoning above rests on.
+    func withSerialPorts(_ ports: [String]) -> USBDeviceDetail {
+        USBDeviceDetail(
+            productName: productName, vendorID: vendorID, productID: productID, speedCode: speedCode,
+            requiredCurrent: requiredCurrent, availableCurrent: availableCurrent,
+            requestedMoreThanAvailable: requestedMoreThanAvailable, mediumType: mediumType,
+            massStorageHint: massStorageHint, serialNumber: serialNumber, serialPorts: ports,
+            releaseVersion: releaseVersion, locationID: locationID, configurationCount: configurationCount,
+            specVersion: specVersion, isTunnelled: isTunnelled, isPortRemovable: isPortRemovable,
+            connectorType: connectorType, hidUsagePage: hidUsagePage, hidUsage: hidUsage
+        )
+    }
+
     func withHIDUsage(page: Int?, usage: Int?) -> USBDeviceDetail {
         USBDeviceDetail(
             productName: productName, vendorID: vendorID, productID: productID,
             speedCode: speedCode, requiredCurrent: requiredCurrent, availableCurrent: availableCurrent,
             requestedMoreThanAvailable: requestedMoreThanAvailable, mediumType: mediumType,
-            massStorageHint: massStorageHint, serialNumber: serialNumber, releaseVersion: releaseVersion,
+            massStorageHint: massStorageHint, serialNumber: serialNumber, serialPorts: serialPorts, releaseVersion: releaseVersion,
             locationID: locationID, configurationCount: configurationCount, specVersion: specVersion,
             isTunnelled: isTunnelled, isPortRemovable: isPortRemovable, connectorType: connectorType,
             hidUsagePage: page, hidUsage: usage
@@ -747,7 +761,7 @@ public struct USBDeviceDetail: Sendable, Equatable {
             productName: productName, vendorID: vendorID, productID: productID,
             speedCode: speedCode, requiredCurrent: requiredCurrent, availableCurrent: availableCurrent,
             requestedMoreThanAvailable: requestedMoreThanAvailable, mediumType: medium,
-            massStorageHint: massStorageHint, serialNumber: serialNumber, releaseVersion: releaseVersion,
+            massStorageHint: massStorageHint, serialNumber: serialNumber, serialPorts: serialPorts, releaseVersion: releaseVersion,
             locationID: locationID, configurationCount: configurationCount, specVersion: specVersion,
             isTunnelled: isTunnelled, isPortRemovable: isPortRemovable, connectorType: connectorType,
             hidUsagePage: hidUsagePage, hidUsage: hidUsage
@@ -765,6 +779,7 @@ public struct USBDeviceDetail: Sendable, Equatable {
         mediumType: String? = nil,
         massStorageHint: USBMassStorageHint? = nil,
         serialNumber: String? = nil,
+        serialPorts: [String] = [],
         releaseVersion: UInt16? = nil,
         locationID: UInt32? = nil,
         configurationCount: Int? = nil,
@@ -785,6 +800,7 @@ public struct USBDeviceDetail: Sendable, Equatable {
         self.mediumType = mediumType
         self.massStorageHint = massStorageHint
         self.serialNumber = serialNumber
+        self.serialPorts = serialPorts
         self.releaseVersion = releaseVersion
         self.locationID = locationID
         self.configurationCount = configurationCount
@@ -848,6 +864,7 @@ public struct USBDeviceDetail: Sendable, Equatable {
         return "\(major).\(minorTens)\(minorUnits)"
     }
 
+    var serialPortNote: String? { serialPorts.isEmpty ? nil : serialPorts.joined(separator: ", ") }
     var firmwareNote: String? { releaseVersion.map(Self.describeBCD) }
     var specVersionNote: String? { specVersion.map(Self.describeBCD) }
     var locationNote: String? { locationID.map { String(format: "0x%08X", $0) } }

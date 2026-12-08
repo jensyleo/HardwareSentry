@@ -160,7 +160,8 @@ public actor USBMonitor: Monitor {
                     .field(USBField.tunnel.rawValue, "Connection", device.detail.tunnelNote),
                     // No label: it is a warning sentence, not a value with a name.
                     .field(USBField.failedPower.rawValue, device.detail.failedPowerNote),
-                    .field(USBField.portInfo.rawValue, "Port", device.detail.portNote)
+                    .field(USBField.portInfo.rawValue, "Port", device.detail.portNote),
+                    .field(USBField.serialPort.rawValue, "Serial port", device.detail.serialPortNote)
                 ]),
                 icon: .asset(device.iconBaseName ?? "USB-On", in: .module),
                 iconKind: device.kind?.iconKind ?? USBDeviceKind.genericIconKind,
