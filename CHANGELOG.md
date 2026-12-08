@@ -5,6 +5,15 @@ All notable changes to this project are documented here. The format loosely foll
 [semantic versioning](https://semver.org/). Everything before 0.2.0 is grouped under 0.1.0,
 the first tagged release.
 
+## [2.2.0] - 2026-12-08
+
+### Added
+
+- **A serial adapter's disconnect notice says which one left.** It now carries the serial number and the
+  serial port it held (e.g. `/dev/cu.usbserial-A6036MXB`), so two identical adapters can be told apart.
+  Both follow the same checkboxes as the connect notice (Settings → Events → USB). Other devices keep
+  the name-only disconnect notice.
+
 ## [2.1.1] - 2026-12-08
 
 ### Fixed

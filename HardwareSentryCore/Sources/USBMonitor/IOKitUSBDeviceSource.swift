@@ -194,6 +194,19 @@ private final class RegistryWatcher: @unchecked Sendable {
         }
     }
 
+    /// Serial ports of attached serial adapters, by identity: by the time an adapter's departure
+    /// is read, its `/dev/cu.…` node is already gone from the registry.
+    private var serialPortsByKey: [String: [String]] = [:]
+
+    /// Called for every arrival, on any path, with the device as it is finally announced.
+    private func noteAttached(_ device: USBDevice) {
+        guard !device.detail.serialPorts.isEmpty,
+              let key = Self.identity(vendorID: device.detail.vendorID, productID: device.detail.productID,
+                                      locationID: device.detail.locationID) else { return }
+        if serialPortsByKey.count >= 64 { serialPortsByKey.removeAll() }
+        serialPortsByKey[key] = device.detail.serialPorts
+    }
+
     private func forgetMediumType(for key: String) -> String? {
         resolvedMediumTypesOrder.removeAll { $0 == key }
         return resolvedMediumTypes.removeValue(forKey: key)
@@ -323,6 +336,9 @@ private final class RegistryWatcher: @unchecked Sendable {
                 if detail.mediumType == nil {
                     detail = detail.withMediumType(cachedMedium)
                 }
+                if detail.serialPorts.isEmpty, let key, let ports = serialPortsByKey.removeValue(forKey: key) {
+                    detail = detail.withSerialPorts(ports)
+                }
 
                 continuation.yield(.detached(USBDevice(
                     name: device.name,
@@ -392,6 +408,7 @@ private final class RegistryWatcher: @unchecked Sendable {
                         if let key, let medium = device.detail.mediumType {
                             queue.async { [weak self] in self?.rememberMediumType(medium, for: key) }
                         }
+                        self?.queue.async { self?.noteAttached(enriched) }
                         continuation.yield(.attached(enriched))
                         queue.async { [weak self] in self?.pendingEnrichments.removeValue(forKey: taskID) }
                     }
@@ -430,6 +447,7 @@ private final class RegistryWatcher: @unchecked Sendable {
                             interfaceClasses: device.interfaceClasses,
                             detail: device.detail.withHIDUsage(page: usage?.page, usage: usage?.usage)
                         )
+                        self?.queue.async { self?.noteAttached(enriched) }
                         continuation.yield(.attached(enriched))
                         queue.async { [weak self] in self?.pendingEnrichments.removeValue(forKey: taskID) }
                     }
@@ -460,6 +478,7 @@ private final class RegistryWatcher: @unchecked Sendable {
                             interfaceClasses: device.interfaceClasses,
                             detail: device.detail.withSerialPorts(ports)
                         )
+                        self?.queue.async { self?.noteAttached(enriched) }
                         continuation.yield(.attached(enriched))
                         queue.async { [weak self] in self?.pendingEnrichments.removeValue(forKey: taskID) }
                     }
@@ -467,6 +486,7 @@ private final class RegistryWatcher: @unchecked Sendable {
                     continue
                 }
 
+                noteAttached(device)
                 continuation.yield(.attached(device))
                 continue
             }
@@ -575,7 +595,8 @@ private final class RegistryWatcher: @unchecked Sendable {
                         )
                     }
                 }
-                continuation.yield(.attached(enriched))
+                self?.queue.async { self?.noteAttached(enriched) }
+                        continuation.yield(.attached(enriched))
                 queue.async { [weak self] in self?.pendingEnrichments.removeValue(forKey: taskID) }
             }
             pendingEnrichments[taskID] = task
