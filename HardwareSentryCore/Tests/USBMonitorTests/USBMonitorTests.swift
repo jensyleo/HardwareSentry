@@ -958,6 +958,8 @@ struct USBDeviceDetailTests {
     func bcdVersionsAreDecoded() {
         // 0x0210 is version 2.10, not 528 — reading it as a plain number is meaningless.
         #expect(USBDeviceDetail(releaseVersion: 0x0210).firmwareNote == "2.10")
+        #expect(USBDeviceDetail(serialPorts: ["/dev/cu.usbserial-A1"]).serialPortNote == "/dev/cu.usbserial-A1")
+        #expect(USBDeviceDetail().serialPortNote == nil)
         #expect(USBDeviceDetail(specVersion: 0x0320).specVersionNote == "3.20")
         #expect(USBDeviceDetail(specVersion: 0x0200).specVersionNote == "2.00")
     }
@@ -1123,7 +1125,7 @@ struct USBDeviceKindRowTests {
         let defaults = Set(USBMonitor.fields.filter(\.shownByDefault).map(\.name))
         #expect(defaults == [
             "Vendor", "Type", "VIDPID", "Speed", "Power", "Medium",
-            "Serial", "Firmware", "LocationID"
+            "Serial", "Firmware", "LocationID", "SerialPort"
         ])
         // And the five it ships off stay off.
         #expect(!defaults.contains(USBField.configurations.rawValue))
