@@ -5,6 +5,13 @@ All notable changes to this project are documented here. The format loosely foll
 [semantic versioning](https://semver.org/). Everything before 0.2.0 is grouped under 0.1.0,
 the first tagged release.
 
+## [2.2.1] - 2026-12-08
+
+### Fixed
+
+- **⌘W did nothing.** The Settings, Help and About windows had no File menu, so nothing answered the
+  shortcut. File → Close Window (⌘W) now closes whichever window is in front.
+
 ## [2.2.0] - 2026-12-08
 
 ### Added

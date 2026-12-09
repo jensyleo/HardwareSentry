@@ -70,6 +70,7 @@ struct HardwareSentryApp: App {
         .commands {
             HelpMenuCommands()
             AboutMenuCommands()
+            CloseWindowCommands()
         }
 
         // A single, unique window: choosing About again while one is already showing
@@ -101,6 +102,20 @@ struct HelpMenuCommands: Commands {
                 NSApplication.shared.activate()
             }
             .keyboardShortcut("?", modifiers: .command)
+        }
+    }
+}
+
+/// ⌘W. The application's windows (Settings, Help, About) are plain `Window` scenes, and the
+/// menu bar SwiftUI stands up for them has no File menu — so nothing answered ⌘W and a window
+/// could only be closed with the mouse. Closes whichever window is key.
+struct CloseWindowCommands: Commands {
+    var body: some Commands {
+        CommandGroup(replacing: .saveItem) {
+            Button("Close Window") {
+                NSApplication.shared.keyWindow?.performClose(nil)
+            }
+            .keyboardShortcut("w", modifiers: .command)
         }
     }
 }
