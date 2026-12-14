@@ -123,10 +123,11 @@ public actor BluetoothMonitor: Monitor {
         guard let batterySource else { return }
         let readings = await batterySource.readings()
         for reading in readings {
+            let thresholds = batteryThresholds.resolved(for: reading.name)
             guard let level = batteryTracker.update(
-                device: reading.name, percent: reading.percent, thresholds: batteryThresholds
+                device: reading.name, percent: reading.percent, thresholds: thresholds
             ) else { continue }
-            await announceBattery(reading, level: level)
+            await announceBattery(reading, level: level, thresholds: thresholds)
         }
     }
 
@@ -136,18 +137,18 @@ public actor BluetoothMonitor: Monitor {
         let t = batteryThresholds
         let level: BatteryLevel
         if percent <= t.red { level = .red } else if percent <= t.orange { level = .orange } else if percent <= t.yellow { level = .yellow } else { return }
-        await announceBattery(BluetoothBatteryReading(name: "Magic Mouse (simulated)", percent: percent, kind: .mouse), level: level)
+        await announceBattery(BluetoothBatteryReading(name: "Magic Mouse (simulated)", percent: percent, kind: .mouse), level: level, thresholds: t)
     }
 
-    private func announceBattery(_ reading: BluetoothBatteryReading, level: BatteryLevel) async {
+    private func announceBattery(_ reading: BluetoothBatteryReading, level: BatteryLevel, thresholds: BatteryThresholds) async {
         await context.notify(
             level.event.rawValue,
             subject: reading.name,
             title: level.title(for: reading.name),
-            body: "\(reading.name)\nBattery:\t\(reading.percent)%\nLevel:\t\(level.shortName) (at \(batteryThresholds.percent(for: level))% or below)",
+            body: "\(reading.name)\nBattery:\t\(reading.percent)%\nLevel:\t\(level.shortName) (at \(thresholds.percent(for: level))% or below)",
             icon: BatteryNoticeIcon.data(
                 baseAsset: reading.kind?.iconBaseName ?? "Bluetooth-Module", level: level,
-                percent: reading.percent, color: batteryThresholds.colors.components(for: level),
+                percent: reading.percent, color: thresholds.colors.components(for: level),
                 bundle: .module
             ).map(NotificationIcon.imageData) ?? .asset(reading.kind?.iconBaseName ?? "Bluetooth-Module", in: .module),
             iconBadge: level.badge,

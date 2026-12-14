@@ -167,4 +167,17 @@ struct BluetoothBatteryAlertTests {
         #expect(BatteryNoticeIcon.data(baseAsset: "Bluetooth-Module", level: .red, percent: 3,
                 color: BatteryLevelColors.standard.red, bundle: .module) != nil)
     }
+
+    @Test("a device with its own percentages is judged by them, the rest by the global ones")
+    func ownPercentagesPerDevice() {
+        let t = BatteryThresholds(devices: ["Mouse": [40, 20, 10]])
+        let mouse = t.resolved(for: "Mouse")
+        #expect((mouse.yellow, mouse.orange, mouse.red) == (40, 20, 10))
+        #expect(mouse.colors == t.colors && mouse.repeatMinutes == t.repeatMinutes)
+        #expect(t.resolved(for: "Keyboard") == t)
+        // a bad stored list is ignored, and a disordered one is straightened
+        #expect(BatteryThresholds(devices: ["X": [1]]).resolved(for: "X").yellow == 25)
+        let bad = BatteryThresholds(devices: ["X": [5, 9, 30]]).resolved(for: "X")
+        #expect(bad.yellow > bad.orange && bad.orange > bad.red)
+    }
 }
