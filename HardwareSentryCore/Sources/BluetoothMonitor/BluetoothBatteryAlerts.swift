@@ -19,9 +19,20 @@ public struct BatteryThresholds: Sendable, Equatable {
     /// Minutes between repeats of a level's notice while the device stays at it; 0 says it once.
     public let repeatMinutes: BatteryRepeatMinutes
 
+    /// Percentages chosen for one device by name: `[warning, alert, critical]`. Colours and
+    /// repeat times stay the global ones.
+    public let devices: [String: [Int]]
+
     public static let standard = BatteryThresholds()
 
-    public init(yellow: Int = 25, orange: Int = 10, red: Int = 5, colors: BatteryLevelColors = .standard, repeatMinutes: BatteryRepeatMinutes = .standard) {
+    /// The levels to judge one device by: its own percentages when it has them, else these.
+    public func resolved(for device: String) -> BatteryThresholds {
+        guard let p = devices[device], p.count == 3 else { return self }
+        return BatteryThresholds(yellow: p[0], orange: p[1], red: p[2], colors: colors, repeatMinutes: repeatMinutes)
+    }
+
+    public init(yellow: Int = 25, orange: Int = 10, red: Int = 5, colors: BatteryLevelColors = .standard, repeatMinutes: BatteryRepeatMinutes = .standard, devices: [String: [Int]] = [:]) {
+        self.devices = devices
         self.colors = colors
         self.repeatMinutes = repeatMinutes
         let y = min(99, max(3, yellow))

@@ -84,6 +84,7 @@ final class MonitorTuningModel {
         batteryYellow = defaults.object(forKey: Self.batteryYellowKey) as? Int ?? 25
         batteryOrange = defaults.object(forKey: Self.batteryOrangeKey) as? Int ?? 10
         batteryRed = defaults.object(forKey: Self.batteryRedKey) as? Int ?? 5
+        batteryDevices = defaults.dictionary(forKey: Self.batteryDevicesKey) as? [String: [Int]] ?? [:]
         let rep = BatteryRepeatMinutes.standard
         batteryYellowRepeat = defaults.object(forKey: Self.batteryYellowRepeatKey) as? Int ?? rep.yellow
         batteryOrangeRepeat = defaults.object(forKey: Self.batteryOrangeRepeatKey) as? Int ?? rep.orange
@@ -517,11 +518,18 @@ final class MonitorTuningModel {
     private static let batteryOrangeRepeatKey = "Bluetooth.BatteryOrangeRepeatMinutes"
     private static let batteryRedRepeatKey = "Bluetooth.BatteryRedRepeatMinutes"
 
+    /// Percentages set for single devices by name: `[warning, alert, critical]`.
+    var batteryDevices: [String: [Int]] {
+        didSet { defaults.set(batteryDevices, forKey: Self.batteryDevicesKey); onChange?() }
+    }
+    private static let batteryDevicesKey = "Bluetooth.BatteryDeviceLevels"
+
     var batteryThresholds: BatteryThresholds {
         BatteryThresholds(
             yellow: batteryYellow, orange: batteryOrange, red: batteryRed,
             colors: BatteryLevelColors(yellow: batteryYellowRGB, orange: batteryOrangeRGB, red: batteryRedRGB),
-            repeatMinutes: BatteryRepeatMinutes(yellow: batteryYellowRepeat, orange: batteryOrangeRepeat, red: batteryRedRepeat)
+            repeatMinutes: BatteryRepeatMinutes(yellow: batteryYellowRepeat, orange: batteryOrangeRepeat, red: batteryRedRepeat),
+            devices: batteryDevices
         )
     }
 

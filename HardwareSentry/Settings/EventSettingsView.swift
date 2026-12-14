@@ -1,4 +1,5 @@
 import AppKit
+import BluetoothMonitor
 import SentryContract
 import SignalCore
 import SwiftUI
@@ -22,27 +23,7 @@ struct EventSettingsView: View {
     @Bindable var tuning: MonitorTuningModel
     /// Fires one thermal transition on demand. See `ThermalSimulator`.
     let simulateThermal: (ThermalState, ThermalState) -> Void
-    /// Shows the battery notice at a chosen percentage, using the levels, colours and picture as configured.
-private struct BatterySimulator: View {
-    let simulate: (MonitorSimulation) -> Void
-    @State private var percent = 8.0
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Preview").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            HStack {
-                Slider(value: $percent, in: 1...40, step: 1)
-                Text("\(Int(percent))%").monospacedDigit().frame(width: 40, alignment: .trailing)
-                Button("Simulate") { simulate(.bluetoothBattery(percent: Int(percent))) }
-            }
-            Text("Shows the notice a mouse at that charge would get. Above the Warning level there is none. Nothing on this Mac changes.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-    }
-}
-
-/// Fires one of a module's own declared events on demand. See `GenericEventSimulator`.
+    /// Fires one of a module's own declared events on demand. See `GenericEventSimulator`.
     let simulateEvent: (MonitorEventDescription, NotificationCategory) -> Void
     let simulate: (MonitorSimulation) -> Void
     /// Reads the battery now, rather than waiting for the next scheduled check.
@@ -614,6 +595,8 @@ private struct ModuleDetail: View {
                         Spacer()
                     }
 
+                    BatteryDeviceLevels(tuning: tuning)
+
                     BatterySimulator(simulate: simulate)
 
                     Text("Repeat every \u{201C}Once\u{201D} says it a single time. A level can be switched off with its checkbox in the Icons tab. Batteries are read about once a minute.")
@@ -1169,6 +1152,79 @@ private struct ValueSimulator: View {
 }
 
 /// Shows the battery notice at a chosen percentage, using the levels, colours and picture as configured.
+/// Lets one device use its own percentages instead of the global ones.
+private struct BatteryDeviceLevels: View {
+    @Bindable var tuning: MonitorTuningModel
+    @State private var present: [BluetoothBatteryReading] = []
+
+    private var names: [String] {
+        Array(Set(present.map(\.name)).union(tuning.batteryDevices.keys)).sorted()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Levels for one device").font(.subheadline.weight(.semibold))
+            Text("A mouse and a keyboard rarely need the same warning. Give a device its own percentages; colours and repeat times stay as above.")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if names.isEmpty {
+                Text("No Bluetooth accessory is reporting a battery right now.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            ForEach(names, id: \.self) { name in row(name) }
+            HStack {
+                Button("Refresh devices") { Task { present = await SystemBluetoothBatterySource().readings() } }
+                Spacer()
+            }
+        }
+        .task { present = await SystemBluetoothBatterySource().readings() }
+    }
+
+    @ViewBuilder
+    private func row(_ name: String) -> some View {
+        let custom = tuning.batteryDevices[name]
+        let percent = present.first { $0.name == name }?.percent
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle(isOn: Binding(
+                get: { custom != nil },
+                set: { on in
+                    if on {
+                        let g = tuning.batteryThresholds
+                        tuning.batteryDevices[name] = [g.yellow, g.orange, g.red]
+                    } else {
+                        tuning.batteryDevices[name] = nil
+                    }
+                }
+            )) {
+                Text(name).fontWeight(.medium) + Text(percent.map { "  \($0)%" } ?? "  (not connected)").foregroundStyle(.secondary)
+            }
+            if let c = custom, c.count == 3 {
+                HStack(spacing: 16) {
+                    stepper("Warning", index: 0, name: name, value: c[0], range: 3...99)
+                    stepper("Alert", index: 1, name: name, value: c[1], range: 2...98)
+                    stepper("Critical", index: 2, name: name, value: c[2], range: 1...97)
+                }
+                .padding(.leading, 20)
+            }
+        }
+    }
+
+    private func stepper(_ label: String, index: Int, name: String, value: Int, range: ClosedRange<Int>) -> some View {
+        HStack(spacing: 4) {
+            Text(label).font(.caption).foregroundStyle(.secondary)
+            Text("\(value)%").monospacedDigit().frame(width: 40, alignment: .trailing)
+            Stepper("", value: Binding(
+                get: { value },
+                set: { new in
+                    guard var c = tuning.batteryDevices[name], c.count == 3 else { return }
+                    c[index] = new
+                    tuning.batteryDevices[name] = c
+                }
+            ), in: range).labelsHidden()
+        }
+    }
+}
+
 private struct BatterySimulator: View {
     let simulate: (MonitorSimulation) -> Void
     @State private var percent = 8.0

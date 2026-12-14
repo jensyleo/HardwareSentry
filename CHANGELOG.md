@@ -5,6 +5,15 @@ All notable changes to this project are documented here. The format loosely foll
 [semantic versioning](https://semver.org/). Everything before 0.2.0 is grouped under 0.1.0,
 the first tagged release.
 
+## [2.4.0] - 2026-12-14
+
+### Added
+
+- **Battery levels for a single device.** Under Settings → Notifications → Bluetooth → Battery, "Levels
+  for one device" lists the accessories reporting a battery. Switching one on gives it its own Warning,
+  Alert and Critical percentages (a mouse at 15 %, a keyboard at 25 %, say); every other device keeps the
+  global levels. Colours and repeat times stay the global ones.
+
 ## [2.3.1] - 2026-12-14
 
 ### Changed
