@@ -5,6 +5,24 @@ All notable changes to this project are documented here. The format loosely foll
 [semantic versioning](https://semver.org/). Everything before 0.2.0 is grouped under 0.1.0,
 the first tagged release.
 
+## [2.3.1] - 2026-12-14
+
+### Changed
+
+- **The three battery levels are now called Warning, Alert and Critical** (they were yellow, orange and red;
+  those remain the default colours). Notices read "Battery Low", "Battery Very Low" and "Battery Critical".
+- **Battery notices use the application's own artwork.** The picture is the device's own icon (mouse,
+  keyboard, headphones, controller… every Bluetooth device type) with the glass battery beside it, filled
+  to the real charge in the level's colour. The list in Settings → Icons shows the generic Bluetooth
+  picture with the battery for each level, instead of the connected-device picture with its green tick.
+
+### Added
+
+- **Preview the battery notices.** Settings → Notifications → Bluetooth → Battery has a slider and a
+  Simulate button that raise the notice a mouse at that charge would get, with your levels, colours and
+  picture, so all three can be seen without waiting for a real battery to run down. Nothing on the Mac
+  changes.
+
 ## [2.3.0] - 2026-12-14
 
 ### Added

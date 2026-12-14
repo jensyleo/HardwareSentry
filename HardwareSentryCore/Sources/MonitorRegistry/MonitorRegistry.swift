@@ -243,6 +243,10 @@ public actor MonitorRegistry {
             for case let network as NetworkMonitor in monitors {
                 await network.simulateWiFiSignal(rssi: rssi)
             }
+        case .bluetoothBattery(let percent):
+            for case let bluetooth as BluetoothMonitor in monitors {
+                await bluetooth.simulateBattery(percent: percent)
+            }
         }
     }
 

@@ -22,7 +22,27 @@ struct EventSettingsView: View {
     @Bindable var tuning: MonitorTuningModel
     /// Fires one thermal transition on demand. See `ThermalSimulator`.
     let simulateThermal: (ThermalState, ThermalState) -> Void
-    /// Fires one of a module's own declared events on demand. See `GenericEventSimulator`.
+    /// Shows the battery notice at a chosen percentage, using the levels, colours and picture as configured.
+private struct BatterySimulator: View {
+    let simulate: (MonitorSimulation) -> Void
+    @State private var percent = 8.0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Preview").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            HStack {
+                Slider(value: $percent, in: 1...40, step: 1)
+                Text("\(Int(percent))%").monospacedDigit().frame(width: 40, alignment: .trailing)
+                Button("Simulate") { simulate(.bluetoothBattery(percent: Int(percent))) }
+            }
+            Text("Shows the notice a mouse at that charge would get. Above the Warning level there is none. Nothing on this Mac changes.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Fires one of a module's own declared events on demand. See `GenericEventSimulator`.
     let simulateEvent: (MonitorEventDescription, NotificationCategory) -> Void
     let simulate: (MonitorSimulation) -> Void
     /// Reads the battery now, rather than waiting for the next scheduled check.
@@ -584,9 +604,9 @@ private struct ModuleDetail: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                         Divider().gridCellColumns(4)
-                        batteryRow("Yellow", percent: $tuning.batteryYellow, range: 3...99, rgb: $tuning.batteryYellowRGB, repeatMinutes: $tuning.batteryYellowRepeat)
-                        batteryRow("Orange", percent: $tuning.batteryOrange, range: 2...98, rgb: $tuning.batteryOrangeRGB, repeatMinutes: $tuning.batteryOrangeRepeat)
-                        batteryRow("Red", percent: $tuning.batteryRed, range: 1...97, rgb: $tuning.batteryRedRGB, repeatMinutes: $tuning.batteryRedRepeat)
+                        batteryRow("Warning", percent: $tuning.batteryYellow, range: 3...99, rgb: $tuning.batteryYellowRGB, repeatMinutes: $tuning.batteryYellowRepeat)
+                        batteryRow("Alert", percent: $tuning.batteryOrange, range: 2...98, rgb: $tuning.batteryOrangeRGB, repeatMinutes: $tuning.batteryOrangeRepeat)
+                        batteryRow("Critical", percent: $tuning.batteryRed, range: 1...97, rgb: $tuning.batteryRedRGB, repeatMinutes: $tuning.batteryRedRepeat)
                     }
 
                     HStack {
@@ -594,12 +614,14 @@ private struct ModuleDetail: View {
                         Spacer()
                     }
 
+                    BatterySimulator(simulate: simulate)
+
                     Text("Repeat every \u{201C}Once\u{201D} says it a single time. A level can be switched off with its checkbox in the Icons tab. Batteries are read about once a minute.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     if !(tuning.batteryYellow > tuning.batteryOrange && tuning.batteryOrange > tuning.batteryRed) {
-                        Text("Yellow must be above orange, and orange above red. Using \(tuning.batteryThresholds.yellow)% / \(tuning.batteryThresholds.orange)% / \(tuning.batteryThresholds.red)% until fixed.")
+                        Text("Warning must be above Alert, and Alert above Critical. Using \(tuning.batteryThresholds.yellow)% / \(tuning.batteryThresholds.orange)% / \(tuning.batteryThresholds.red)% until fixed.")
                             .font(.caption)
                             .foregroundStyle(.orange)
                     }
@@ -1143,6 +1165,26 @@ private struct ValueSimulator: View {
         Text(text + " Nothing on this Mac changes, and what the application believes about the real state is left alone.")
             .font(.caption)
             .foregroundStyle(.secondary)
+    }
+}
+
+/// Shows the battery notice at a chosen percentage, using the levels, colours and picture as configured.
+private struct BatterySimulator: View {
+    let simulate: (MonitorSimulation) -> Void
+    @State private var percent = 8.0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Preview").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            HStack {
+                Slider(value: $percent, in: 1...40, step: 1)
+                Text("\(Int(percent))%").monospacedDigit().frame(width: 40, alignment: .trailing)
+                Button("Simulate") { simulate(.bluetoothBattery(percent: Int(percent))) }
+            }
+            Text("Shows the notice a mouse at that charge would get. Above the yellow level there is none. Nothing on this Mac changes.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
     }
 }
 
