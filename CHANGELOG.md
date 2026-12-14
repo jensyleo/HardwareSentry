@@ -5,6 +5,21 @@ All notable changes to this project are documented here. The format loosely foll
 [semantic versioning](https://semver.org/). Everything before 0.2.0 is grouped under 0.1.0,
 the first tagged release.
 
+## [2.3.0] - 2026-12-14
+
+### Added
+
+- **Low-battery notices for Bluetooth accessories, with three configurable levels.** A keyboard, mouse,
+  trackpad, headset or controller that reports its battery is announced as it falls to each of three
+  levels: yellow (25 % by default), orange (10 %) and red (5 %). The percentages are set under
+  Settings → Notifications → Bluetooth → Battery, laid out as a table (level, colour, percentage, repeat
+  time), and are kept in descending order; each level can also be switched off in the Icons tab. A device speaks when it reaches a level and, while it stays there, again after that level's own
+  timer (60 min for yellow, 30 for orange and 10 for red by default; 0 says it once). It is armed
+  again once it has charged back a few points above the level. Red is styled as critical. Each level has its own colour (yellow, orange and red by default),
+  drawn as a battery mark on the notice's picture and changeable with a colour picker beside its
+  percentage, with a button to restore the defaults.
+  Batteries are read about once a minute from the system registry; nothing is sent to the device.
+
 ## [2.2.1] - 2026-12-08
 
 ### Fixed

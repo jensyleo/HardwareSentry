@@ -40,6 +40,11 @@ public actor BluetoothMonitor: Monitor {
         // every time the radio comes back — which is not an event anybody caused.
         .init(name: BluetoothEvent.leConnected.rawValue, title: "BLE Accessory Connected", enabledByDefault: false, icon: .asset("Bluetooth-On", in: .module), iconKind: BluetoothDeviceKind.genericIconKind, group: Group.device),
         .init(name: BluetoothEvent.leDisconnected.rawValue, title: "BLE Accessory Disconnected", enabledByDefault: false, icon: .asset("Bluetooth-Disconnected", in: .module), iconKind: BluetoothDeviceKind.genericIconKind, group: Group.device),
+        // On by default: a device that dies mid-use is the thing worth hearing about early. The
+        // percentages are set under Settings → Events → Bluetooth.
+        .init(name: BluetoothEvent.batteryYellow.rawValue, title: BatteryLevel.yellow.settingsTitle, icon: .asset("Bluetooth-On", in: .module), iconKind: BluetoothDeviceKind.genericIconKind, group: Group.battery),
+        .init(name: BluetoothEvent.batteryOrange.rawValue, title: BatteryLevel.orange.settingsTitle, icon: .asset("Bluetooth-On", in: .module), iconKind: BluetoothDeviceKind.genericIconKind, group: Group.battery),
+        .init(name: BluetoothEvent.batteryRed.rawValue, title: BatteryLevel.red.settingsTitle, icon: .asset("Bluetooth-On", in: .module), iconKind: BluetoothDeviceKind.genericIconKind, group: Group.battery),
         .init(name: BluetoothEvent.signalNone.rawValue, title: BluetoothSignalLevel.lost.settingsTitle, enabledByDefault: false, icon: .asset(BluetoothSignalLevel.lost.iconName, in: .module), group: Group.signal)
     ]
 
@@ -54,6 +59,7 @@ public actor BluetoothMonitor: Monitor {
     enum Group {
         static let device = "Devices and radio"
         static let signal = "Signal strength"
+        static let battery = "Battery"
     }
 
     private let source: any BluetoothSource
@@ -81,18 +87,59 @@ public actor BluetoothMonitor: Monitor {
     /// this monitor was wrong.
     private var notifiesGamepadDevices = true
 
+    private let batterySource: (any BluetoothBatterySource)?
+    private let batteryPollInterval: Duration
+    private var batteryThresholds: BatteryThresholds
+    private var batteryTracker = BatteryAlertTracker()
+    private var batteryPolling: Task<Void, Never>?
+
     /// - Parameter signalCooldown: how long after reporting one device's signal level
     ///   before reporting it again. Fifteen seconds, the original's figure.
     public init(
         source: any BluetoothSource,
         context: MonitorContext,
         signalCooldown: TimeInterval = 15,
-        notifiesGamepadDevices: Bool = true
+        notifiesGamepadDevices: Bool = true,
+        batterySource: (any BluetoothBatterySource)? = nil,
+        batteryThresholds: BatteryThresholds = .standard,
+        batteryPollInterval: Duration = .seconds(60)
     ) {
+        self.batterySource = batterySource
+        self.batteryThresholds = batteryThresholds
+        self.batteryPollInterval = batteryPollInterval
         self.source = source
         self.context = context
         self.signalWatcher = BluetoothSignalWatcher(cooldown: signalCooldown)
         self.notifiesGamepadDevices = notifiesGamepadDevices
+    }
+
+    public func apply(batteryThresholds: BatteryThresholds) {
+        self.batteryThresholds = batteryThresholds
+    }
+
+    /// Reads every device's battery once and announces any that has crossed into a new level.
+    /// Public to the module's tests; the poll loop below calls it on a schedule.
+    func checkBatteries() async {
+        guard let batterySource else { return }
+        let readings = await batterySource.readings()
+        for reading in readings {
+            guard let level = batteryTracker.update(
+                device: reading.name, percent: reading.percent, thresholds: batteryThresholds
+            ) else { continue }
+            await context.notify(
+                level.event.rawValue,
+                subject: reading.name,
+                title: "\(reading.name) Battery Low",
+                body: "\(reading.name)\nBattery:\t\(reading.percent)%\nLevel:\t\(level.shortName) (at \(batteryThresholds.percent(for: level))% or below)",
+                icon: BatteryNoticeIcon.data(
+                    baseAsset: reading.kind?.iconBaseName ?? "Bluetooth-On", level: level,
+                    percent: reading.percent, color: batteryThresholds.colors.components(for: level),
+                    bundle: .module
+                ).map(NotificationIcon.imageData) ?? .asset(reading.kind?.iconBaseName ?? "Bluetooth-On", in: .module),
+                iconBadge: level.badge,
+                priority: level.priority
+            )
+        }
     }
 
     public func apply(notifiesGamepadDevices: Bool) {
@@ -101,6 +148,16 @@ public actor BluetoothMonitor: Monitor {
 
     public func start() async {
         guard watching == nil else { return }
+
+        if batterySource != nil, batteryPolling == nil {
+            let interval = batteryPollInterval
+            batteryPolling = Task {
+                while !Task.isCancelled {
+                    await self.checkBatteries()
+                    try? await Task.sleep(for: interval)
+                }
+            }
+        }
 
         watching = Task { [source] in
             for await event in source.changes() {
@@ -113,6 +170,8 @@ public actor BluetoothMonitor: Monitor {
     public func stop() async {
         watching?.cancel()
         watching = nil
+        batteryPolling?.cancel()
+        batteryPolling = nil
     }
 
     private func handle(_ event: BluetoothSourceEvent) async {
