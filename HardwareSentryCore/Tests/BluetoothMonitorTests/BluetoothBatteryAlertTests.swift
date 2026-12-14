@@ -115,6 +115,24 @@ struct BluetoothBatteryAlertTests {
         #expect(events[1].body.contains("14%"))
     }
 
+    @Test("simulating a percentage raises the notice for its level, and nothing above yellow")
+    func simulate() async {
+        let delivery = CollectingDelivery()
+        let dispatcher = NotificationDispatcher(delivery: delivery)
+        let monitor = BluetoothMonitor(
+            source: ScriptedBluetoothSource(script: []),
+            context: MonitorContext(dispatcher: dispatcher, category: BluetoothMonitor.category),
+            batteryThresholds: BatteryThresholds(yellow: 30, orange: 15, red: 6)
+        )
+        await monitor.simulateBattery(percent: 50)
+        await monitor.simulateBattery(percent: 25)
+        await monitor.simulateBattery(percent: 12)
+        await monitor.simulateBattery(percent: 3)
+        await settle()
+        let events = await delivery.events
+        #expect(events.map(\.name) == ["BluetoothBatteryYellow", "BluetoothBatteryOrange", "BluetoothBatteryRed"])
+    }
+
     @Test("the three levels are listed as events and on by default")
     func listed() {
         let names = Set(BluetoothMonitor.events.map(\.name))
@@ -132,17 +150,21 @@ struct BluetoothBatteryAlertTests {
         #expect(bad.orange == std.orange && bad.red == std.red)
     }
 
-    @Test("the notice picture is drawn for each level")
+    @Test("the notice picture is drawn for every device kind and level")
     func iconDrawn() throws {
-        for level in BatteryLevel.allCases {
-            let data = BatteryNoticeIcon.data(
-                baseAsset: "BT-TypeMouse", level: level, percent: 12,
-                color: BatteryLevelColors.standard.components(for: level), bundle: .module
-            )
-            #expect(data != nil)
-            if let out = ProcessInfo.processInfo.environment["HS_ICON_OUT"], let data {
-                try data.write(to: URL(fileURLWithPath: "\(out)/battery-\(level).png"))
+        for kind in BluetoothDeviceKind.allCases {
+            for level in BatteryLevel.allCases {
+                let data = BatteryNoticeIcon.data(
+                    baseAsset: kind.iconBaseName, level: level, percent: 12,
+                    color: BatteryLevelColors.standard.components(for: level), bundle: .module
+                )
+                #expect(data != nil, "\(kind) \(level)")
+                if let out = ProcessInfo.processInfo.environment["HS_ICON_OUT"], let data {
+                    try data.write(to: URL(fileURLWithPath: "\(out)/\(kind)-\(level).png"))
+                }
             }
         }
+        #expect(BatteryNoticeIcon.data(baseAsset: "Bluetooth-Module", level: .red, percent: 3,
+                color: BatteryLevelColors.standard.red, bundle: .module) != nil)
     }
 }

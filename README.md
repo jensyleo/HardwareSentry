@@ -6,7 +6,7 @@ starting to throttle because it is hot.
 
 Requires macOS 15 or later. Apple Silicon.
 
-**Status:** version 2.3.0. Every module below is ported and covered by the parity audit; see
+**Status:** version 2.3.1. Every module below is ported and covered by the parity audit; see
 [`CHANGELOG.md`](CHANGELOG.md) for what has changed and [Known issues](#known-issues) for what is
 understood, small, and not yet worth holding a release for.
 
@@ -52,9 +52,9 @@ generated from the modules themselves, so it describes what the build in front o
 - **History** — what was shown, kept locally.
 
 Bluetooth accessories that report a battery (keyboard, mouse, trackpad, headphones, controllers) are
-announced as they fall to three levels you choose — yellow, orange and red, 25 %, 10 % and 5 % by
+announced as they fall to three levels you choose — Warning, Alert and Critical, 25 %, 10 % and 5 % by
 default — and again, on a timer of its own for each level, while they stay there. Everything is under
-Settings → Notifications → Bluetooth → Battery; each level also has its own colour, drawn on the notice's picture.
+Settings → Notifications → Bluetooth → Battery; each level also has its own colour, drawn as a battery beside the device's picture.
 
 Critical is a level of its own, apart from needing attention: a disk that cannot be read, a volume
 out of space, an unsafe eject, a severe thermal state and a failing battery carry the radiation mark.

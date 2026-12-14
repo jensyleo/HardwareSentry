@@ -42,9 +42,9 @@ public actor BluetoothMonitor: Monitor {
         .init(name: BluetoothEvent.leDisconnected.rawValue, title: "BLE Accessory Disconnected", enabledByDefault: false, icon: .asset("Bluetooth-Disconnected", in: .module), iconKind: BluetoothDeviceKind.genericIconKind, group: Group.device),
         // On by default: a device that dies mid-use is the thing worth hearing about early. The
         // percentages are set under Settings → Events → Bluetooth.
-        .init(name: BluetoothEvent.batteryYellow.rawValue, title: BatteryLevel.yellow.settingsTitle, icon: .asset("Bluetooth-On", in: .module), iconKind: BluetoothDeviceKind.genericIconKind, group: Group.battery),
-        .init(name: BluetoothEvent.batteryOrange.rawValue, title: BatteryLevel.orange.settingsTitle, icon: .asset("Bluetooth-On", in: .module), iconKind: BluetoothDeviceKind.genericIconKind, group: Group.battery),
-        .init(name: BluetoothEvent.batteryRed.rawValue, title: BatteryLevel.red.settingsTitle, icon: .asset("Bluetooth-On", in: .module), iconKind: BluetoothDeviceKind.genericIconKind, group: Group.battery),
+        .init(name: BluetoothEvent.batteryYellow.rawValue, title: BatteryLevel.yellow.settingsTitle, icon: .asset("Bluetooth-Battery-Warning", in: .module), iconKind: BluetoothDeviceKind.genericIconKind, group: Group.battery),
+        .init(name: BluetoothEvent.batteryOrange.rawValue, title: BatteryLevel.orange.settingsTitle, icon: .asset("Bluetooth-Battery-Alert", in: .module), iconKind: BluetoothDeviceKind.genericIconKind, group: Group.battery),
+        .init(name: BluetoothEvent.batteryRed.rawValue, title: BatteryLevel.red.settingsTitle, icon: .asset("Bluetooth-Battery-Critical", in: .module), iconKind: BluetoothDeviceKind.genericIconKind, group: Group.battery),
         .init(name: BluetoothEvent.signalNone.rawValue, title: BluetoothSignalLevel.lost.settingsTitle, enabledByDefault: false, icon: .asset(BluetoothSignalLevel.lost.iconName, in: .module), group: Group.signal)
     ]
 
@@ -126,20 +126,33 @@ public actor BluetoothMonitor: Monitor {
             guard let level = batteryTracker.update(
                 device: reading.name, percent: reading.percent, thresholds: batteryThresholds
             ) else { continue }
-            await context.notify(
-                level.event.rawValue,
-                subject: reading.name,
-                title: "\(reading.name) Battery Low",
-                body: "\(reading.name)\nBattery:\t\(reading.percent)%\nLevel:\t\(level.shortName) (at \(batteryThresholds.percent(for: level))% or below)",
-                icon: BatteryNoticeIcon.data(
-                    baseAsset: reading.kind?.iconBaseName ?? "Bluetooth-On", level: level,
-                    percent: reading.percent, color: batteryThresholds.colors.components(for: level),
-                    bundle: .module
-                ).map(NotificationIcon.imageData) ?? .asset(reading.kind?.iconBaseName ?? "Bluetooth-On", in: .module),
-                iconBadge: level.badge,
-                priority: level.priority
-            )
+            await announceBattery(reading, level: level)
         }
+    }
+
+    /// Raises the notice for a made-up accessory at `percent`, for Settings' Simulate control.
+    /// Nothing is recorded as announced, so it never affects the real tracker.
+    public func simulateBattery(percent: Int) async {
+        let t = batteryThresholds
+        let level: BatteryLevel
+        if percent <= t.red { level = .red } else if percent <= t.orange { level = .orange } else if percent <= t.yellow { level = .yellow } else { return }
+        await announceBattery(BluetoothBatteryReading(name: "Magic Mouse (simulated)", percent: percent, kind: .mouse), level: level)
+    }
+
+    private func announceBattery(_ reading: BluetoothBatteryReading, level: BatteryLevel) async {
+        await context.notify(
+            level.event.rawValue,
+            subject: reading.name,
+            title: level.title(for: reading.name),
+            body: "\(reading.name)\nBattery:\t\(reading.percent)%\nLevel:\t\(level.shortName) (at \(batteryThresholds.percent(for: level))% or below)",
+            icon: BatteryNoticeIcon.data(
+                baseAsset: reading.kind?.iconBaseName ?? "Bluetooth-Module", level: level,
+                percent: reading.percent, color: batteryThresholds.colors.components(for: level),
+                bundle: .module
+            ).map(NotificationIcon.imageData) ?? .asset(reading.kind?.iconBaseName ?? "Bluetooth-Module", in: .module),
+            iconBadge: level.badge,
+            priority: level.priority
+            )
     }
 
     public func apply(notifiesGamepadDevices: Bool) {

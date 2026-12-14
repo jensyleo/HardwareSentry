@@ -96,36 +96,34 @@ public struct BatteryLevelColors: Sendable, Equatable {
     }
 }
 
-/// Draws the notice's picture: the device, with a battery mark in the level's colour.
+/// Draws the notice's picture: the device's own artwork with the application's glass battery
+/// beside it, filled to the real charge in the level's colour.
 enum BatteryNoticeIcon {
-    /// PNG data, or nil when the device picture cannot be read (the caller then falls back to the plain asset).
+    /// PNG data, or nil when the artwork cannot be read (the caller then falls back to the plain asset).
     static func data(baseAsset: String, level: BatteryLevel, percent: Int, color rgb: [Double], bundle: Bundle) -> Data? {
-        guard let url = bundle.url(forResource: baseAsset, withExtension: "png"),
-              let base = NSImage(contentsOf: url) else { return nil }
+        guard let deviceURL = bundle.url(forResource: baseAsset, withExtension: "png"),
+              let device = NSImage(contentsOf: deviceURL),
+              let batteryURL = bundle.url(forResource: "Battery-Empty", withExtension: "png"),
+              let battery = NSImage(contentsOf: batteryURL) else { return nil }
         let side: CGFloat = 512
+        let base = NSColor(srgbRed: rgb[0], green: rgb[1], blue: rgb[2], alpha: 1)
+        let top = base.blended(withFraction: 0.35, of: .white) ?? base
+        let bottom = base.blended(withFraction: 0.22, of: .black) ?? base
+
+        // The glass battery, at its own size, with the fill drawn into it.
+        let glass = NSImage(size: NSSize(width: side, height: side))
+        glass.lockFocus()
+        battery.draw(in: NSRect(x: 0, y: 0, width: side, height: side))
+        let width = min(300, 26 + 2.6 * CGFloat(max(1, min(100, percent))))
+        let fill = NSBezierPath(roundedRect: NSRect(x: 74, y: side - 342, width: width, height: 172), xRadius: 26, yRadius: 26)
+        NSGradient(starting: top, ending: bottom)?.draw(in: fill, angle: -90)
+        glass.unlockFocus()
+
         let image = NSImage(size: NSSize(width: side, height: side))
         image.lockFocus()
-        base.draw(in: NSRect(x: 0, y: 0, width: side, height: side))
-        let color = NSColor(srgbRed: rgb[0], green: rgb[1], blue: rgb[2], alpha: 1)
-        let d: CGFloat = 230
-        let badge = NSRect(x: side - d - 6, y: 6, width: d, height: d)
-        NSColor.white.setFill()
-        NSBezierPath(ovalIn: badge.insetBy(dx: -10, dy: -10)).fill()
-        color.setFill()
-        NSBezierPath(ovalIn: badge).fill()
-        let name = percent <= 10 ? "battery.0percent" : percent <= 35 ? "battery.25percent" : "battery.50percent"
-        if let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 120, weight: .bold)) {
-            let tinted = NSImage(size: symbol.size, flipped: false) { rect in
-                symbol.draw(in: rect)
-                NSColor.white.set()
-                rect.fill(using: .sourceAtop)
-                return true
-            }
-            let w = d * 0.72
-            let h = w * symbol.size.height / symbol.size.width
-            tinted.draw(in: NSRect(x: badge.midX - w / 2, y: badge.midY - h / 2, width: w, height: h))
-        }
+        device.draw(in: NSRect(x: 0, y: 40, width: side * 0.80, height: side * 0.80))
+        let b = side * 0.66
+        glass.draw(in: NSRect(x: side - b + 8, y: -b * 0.12, width: b, height: b))
         image.unlockFocus()
         guard let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) else { return nil }
         return rep.representation(using: .png, properties: [:])
@@ -148,17 +146,26 @@ public enum BatteryLevel: Int, Sendable, Comparable, CaseIterable {
 
     var settingsTitle: String {
         switch self {
-        case .yellow: return "Battery low — yellow level"
-        case .orange: return "Battery low — orange level"
-        case .red: return "Battery low — red level"
+        case .yellow: return "Battery — Warning"
+        case .orange: return "Battery — Alert"
+        case .red: return "Battery — Critical"
         }
     }
 
     var shortName: String {
         switch self {
-        case .yellow: return "Yellow"
-        case .orange: return "Orange"
-        case .red: return "Red"
+        case .yellow: return "Warning"
+        case .orange: return "Alert"
+        case .red: return "Critical"
+        }
+    }
+
+    /// The notice's headline: the further down, the plainer the wording.
+    func title(for name: String) -> String {
+        switch self {
+        case .yellow: return "\(name) Battery Low"
+        case .orange: return "\(name) Battery Very Low"
+        case .red: return "\(name) Battery Critical"
         }
     }
 
