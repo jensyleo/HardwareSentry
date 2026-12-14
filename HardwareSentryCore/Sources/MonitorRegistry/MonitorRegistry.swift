@@ -57,6 +57,7 @@ public actor MonitorRegistry {
     /// is the news, not merely how the thing attached.
     private let audioNotifiesBluetoothDevices: Bool
     private let bluetoothNotifiesGamepadDevices: Bool
+    private let bluetoothBatteryThresholds: BatteryThresholds
     /// USB Monitor's own generic row, narrowed to devices nothing at all is known about —
     /// see `USBMonitor.ignoresIdentifiedGenericDevices`.
     private let usbIgnoresIdentifiedGenericDevices: Bool
@@ -108,6 +109,7 @@ public actor MonitorRegistry {
         gamepadNotifiesUSBDevices: Bool = true,
         audioNotifiesBluetoothDevices: Bool = false,
         bluetoothNotifiesGamepadDevices: Bool = true,
+        bluetoothBatteryThresholds: BatteryThresholds = .standard,
         usbIgnoresIdentifiedGenericDevices: Bool = false,
         scannerStatusInterval: Duration = .seconds(10),
         networkSignalPolling: SystemNetworkSource.SignalPolling = .init(),
@@ -143,6 +145,7 @@ public actor MonitorRegistry {
         self.gamepadNotifiesUSBDevices = gamepadNotifiesUSBDevices
         self.audioNotifiesBluetoothDevices = audioNotifiesBluetoothDevices
         self.bluetoothNotifiesGamepadDevices = bluetoothNotifiesGamepadDevices
+        self.bluetoothBatteryThresholds = bluetoothBatteryThresholds
         self.usbIgnoresIdentifiedGenericDevices = usbIgnoresIdentifiedGenericDevices
         self.scannerStatusInterval = scannerStatusInterval
         self.networkSignalPolling = networkSignalPolling
@@ -178,7 +181,8 @@ public actor MonitorRegistry {
         gamepadNotifiesUSBDevices: Bool,
         audioNotifiesBluetoothDevices: Bool,
         bluetoothNotifiesGamepadDevices: Bool,
-        usbIgnoresIdentifiedGenericDevices: Bool
+        usbIgnoresIdentifiedGenericDevices: Bool,
+        bluetoothBatteryThresholds: BatteryThresholds = .standard
     ) async {
         for monitor in monitors {
             if let power = monitor as? PowerMonitor {
@@ -193,6 +197,7 @@ public actor MonitorRegistry {
             }
             if let bluetooth = monitor as? BluetoothMonitor {
                 await bluetooth.apply(notifiesGamepadDevices: bluetoothNotifiesGamepadDevices)
+                await bluetooth.apply(batteryThresholds: bluetoothBatteryThresholds)
             }
             if let camera = monitor as? CameraMonitor {
                 await camera.apply(notifiesVirtualDevices: cameraNotifiesVirtualDevices)
@@ -342,7 +347,9 @@ public actor MonitorRegistry {
                     blePollInterval: bluetoothBLEPollInterval
                 ),
                 context: MonitorContext(dispatcher: dispatcher, category: BluetoothMonitor.category, preferences: preferences, announcesWhatIsAlreadyThere: announcesWhatIsAlreadyThere, connectionNaming: connectionNaming, namesReportingModule: namesReportingModule),
-                notifiesGamepadDevices: bluetoothNotifiesGamepadDevices
+                notifiesGamepadDevices: bluetoothNotifiesGamepadDevices,
+                batterySource: SystemBluetoothBatterySource(),
+                batteryThresholds: bluetoothBatteryThresholds
             ),
             AudioMonitor(
                 source: CoreAudioSource(),

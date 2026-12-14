@@ -212,6 +212,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             gamepadNotifiesUSBDevices: tuning.notifiesUSBGamepadDevices,
             audioNotifiesBluetoothDevices: tuning.notifiesBluetoothAudioDevices,
             bluetoothNotifiesGamepadDevices: tuning.notifiesBluetoothGamepadDevices,
+            bluetoothBatteryThresholds: tuning.batteryThresholds,
             usbIgnoresIdentifiedGenericDevices: tuning.usbIgnoresIdentifiedGenericDevices,
             scannerStatusInterval: tuning.scannerStatusInterval,
             networkSignalPolling: .init(interval: tuning.wifiSignalSeconds, enabled: tuning.wifiSignalPollingEnabled),
@@ -256,7 +257,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     gamepadNotifiesUSBDevices: tuning.notifiesUSBGamepadDevices,
                     audioNotifiesBluetoothDevices: tuning.notifiesBluetoothAudioDevices,
                     bluetoothNotifiesGamepadDevices: tuning.notifiesBluetoothGamepadDevices,
-                    usbIgnoresIdentifiedGenericDevices: tuning.usbIgnoresIdentifiedGenericDevices
+                    usbIgnoresIdentifiedGenericDevices: tuning.usbIgnoresIdentifiedGenericDevices,
+                    bluetoothBatteryThresholds: tuning.batteryThresholds
                 )
             }
         }

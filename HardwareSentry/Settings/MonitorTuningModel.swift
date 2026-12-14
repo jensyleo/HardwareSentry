@@ -1,4 +1,5 @@
 import Foundation
+import BluetoothMonitor
 import MonitorRegistry
 import PowerMonitor
 import SentryContract
@@ -80,6 +81,17 @@ final class MonitorTuningModel {
         notifiesBluetoothAudioDevices = defaults.bool(forKey: Self.bluetoothAudioDevicesKey)
         // On unless somebody has said otherwise, which is how it has always behaved.
         notifiesBluetoothGamepadDevices = defaults.object(forKey: Self.bluetoothGamepadDevicesKey) as? Bool ?? true
+        batteryYellow = defaults.object(forKey: Self.batteryYellowKey) as? Int ?? 25
+        batteryOrange = defaults.object(forKey: Self.batteryOrangeKey) as? Int ?? 10
+        batteryRed = defaults.object(forKey: Self.batteryRedKey) as? Int ?? 5
+        let rep = BatteryRepeatMinutes.standard
+        batteryYellowRepeat = defaults.object(forKey: Self.batteryYellowRepeatKey) as? Int ?? rep.yellow
+        batteryOrangeRepeat = defaults.object(forKey: Self.batteryOrangeRepeatKey) as? Int ?? rep.orange
+        batteryRedRepeat = defaults.object(forKey: Self.batteryRedRepeatKey) as? Int ?? rep.red
+        let std = BatteryLevelColors.standard
+        batteryYellowRGB = Self.storedColor(defaults, Self.batteryYellowColorKey) ?? std.yellow
+        batteryOrangeRGB = Self.storedColor(defaults, Self.batteryOrangeColorKey) ?? std.orange
+        batteryRedRGB = Self.storedColor(defaults, Self.batteryRedColorKey) ?? std.red
         notifiesUSBGamepadDevices = defaults.bool(forKey: Self.usbGamepadDevicesKey)
         usbIgnoresIdentifiedGenericDevices = defaults.bool(forKey: Self.usbIgnoresIdentifiedGenericDevicesKey)
         usbSerialVendorAutoUpdate = defaults.bool(forKey: Self.usbSerialVendorAutoUpdateKey)
@@ -467,6 +479,71 @@ final class MonitorTuningModel {
     private static let audioVolumeCriticalKey = "Audio.VolumeCriticalPercent"
     private static let virtualAudioDevicesKey = "Audio.NotifiesVirtualDevices"
     private static let virtualCameraDevicesKey = "Camera.NotifiesVirtualDevices"
+    /// The three battery levels for Bluetooth accessories, as stored. Read through
+    /// `batteryThresholds`, which keeps them ordered whatever is stored here.
+    var batteryYellow: Int {
+        didSet { defaults.set(batteryYellow, forKey: Self.batteryYellowKey); onChange?() }
+    }
+    var batteryOrange: Int {
+        didSet { defaults.set(batteryOrange, forKey: Self.batteryOrangeKey); onChange?() }
+    }
+    var batteryRed: Int {
+        didSet { defaults.set(batteryRed, forKey: Self.batteryRedKey); onChange?() }
+    }
+
+    /// The colour of each level, as sRGB components. Edited through the `Color` bindings below.
+    var batteryYellowRGB: [Double] {
+        didSet { defaults.set(batteryYellowRGB, forKey: Self.batteryYellowColorKey); onChange?() }
+    }
+    var batteryOrangeRGB: [Double] {
+        didSet { defaults.set(batteryOrangeRGB, forKey: Self.batteryOrangeColorKey); onChange?() }
+    }
+    var batteryRedRGB: [Double] {
+        didSet { defaults.set(batteryRedRGB, forKey: Self.batteryRedColorKey); onChange?() }
+    }
+
+    /// Minutes between repeats of each level's notice while the battery stays there; 0 says it once.
+    var batteryYellowRepeat: Int {
+        didSet { defaults.set(batteryYellowRepeat, forKey: Self.batteryYellowRepeatKey); onChange?() }
+    }
+    var batteryOrangeRepeat: Int {
+        didSet { defaults.set(batteryOrangeRepeat, forKey: Self.batteryOrangeRepeatKey); onChange?() }
+    }
+    var batteryRedRepeat: Int {
+        didSet { defaults.set(batteryRedRepeat, forKey: Self.batteryRedRepeatKey); onChange?() }
+    }
+
+    private static let batteryYellowRepeatKey = "Bluetooth.BatteryYellowRepeatMinutes"
+    private static let batteryOrangeRepeatKey = "Bluetooth.BatteryOrangeRepeatMinutes"
+    private static let batteryRedRepeatKey = "Bluetooth.BatteryRedRepeatMinutes"
+
+    var batteryThresholds: BatteryThresholds {
+        BatteryThresholds(
+            yellow: batteryYellow, orange: batteryOrange, red: batteryRed,
+            colors: BatteryLevelColors(yellow: batteryYellowRGB, orange: batteryOrangeRGB, red: batteryRedRGB),
+            repeatMinutes: BatteryRepeatMinutes(yellow: batteryYellowRepeat, orange: batteryOrangeRepeat, red: batteryRedRepeat)
+        )
+    }
+
+    func resetBatteryColors() {
+        let std = BatteryLevelColors.standard
+        batteryYellowRGB = std.yellow
+        batteryOrangeRGB = std.orange
+        batteryRedRGB = std.red
+    }
+
+    private static func storedColor(_ defaults: UserDefaults, _ key: String) -> [Double]? {
+        guard let c = defaults.array(forKey: key) as? [Double], c.count == 3 else { return nil }
+        return c
+    }
+
+    private static let batteryYellowColorKey = "Bluetooth.BatteryYellowColor"
+    private static let batteryOrangeColorKey = "Bluetooth.BatteryOrangeColor"
+    private static let batteryRedColorKey = "Bluetooth.BatteryRedColor"
+
+    private static let batteryYellowKey = "Bluetooth.BatteryYellowPercent"
+    private static let batteryOrangeKey = "Bluetooth.BatteryOrangePercent"
+    private static let batteryRedKey = "Bluetooth.BatteryRedPercent"
     private static let usbAudioDevicesKey = "Audio.NotifiesUSBDevices"
     private static let usbCameraDevicesKey = "Camera.NotifiesUSBDevices"
     private static let bluetoothAudioDevicesKey = "Audio.NotifiesBluetoothDevices"

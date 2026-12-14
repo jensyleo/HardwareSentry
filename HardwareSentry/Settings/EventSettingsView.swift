@@ -567,6 +567,45 @@ private struct ModuleDetail: View {
                 }
             }
 
+            if module.category.rawValue == "Bluetooth", title == "Battery" {
+                Section("Battery levels") {
+                    Text("Keyboards, mice, trackpads, headphones and controllers that report a battery are announced when they fall to each level below, and again on that level\u{2019}s timer while they stay there.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 10) {
+                        GridRow {
+                            Text("Level").gridColumnAlignment(.leading)
+                            Text("Colour")
+                            Text("Notify at or below")
+                            Text("Repeat every")
+                        }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        Divider().gridCellColumns(4)
+                        batteryRow("Yellow", percent: $tuning.batteryYellow, range: 3...99, rgb: $tuning.batteryYellowRGB, repeatMinutes: $tuning.batteryYellowRepeat)
+                        batteryRow("Orange", percent: $tuning.batteryOrange, range: 2...98, rgb: $tuning.batteryOrangeRGB, repeatMinutes: $tuning.batteryOrangeRepeat)
+                        batteryRow("Red", percent: $tuning.batteryRed, range: 1...97, rgb: $tuning.batteryRedRGB, repeatMinutes: $tuning.batteryRedRepeat)
+                    }
+
+                    HStack {
+                        Button("Restore default colours") { tuning.resetBatteryColors() }
+                        Spacer()
+                    }
+
+                    Text("Repeat every \u{201C}Once\u{201D} says it a single time. A level can be switched off with its checkbox in the Icons tab. Batteries are read about once a minute.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !(tuning.batteryYellow > tuning.batteryOrange && tuning.batteryOrange > tuning.batteryRed) {
+                        Text("Yellow must be above orange, and orange above red. Using \(tuning.batteryThresholds.yellow)% / \(tuning.batteryThresholds.orange)% / \(tuning.batteryThresholds.red)% until fixed.")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
+                }
+            }
+
             if module.category.rawValue == "Bluetooth", title == titles.first {
                 Section("Game controllers") {
                     Toggle("Announce controllers Gamepad Monitor also reports", isOn: $tuning.notifiesBluetoothGamepadDevices)
@@ -711,6 +750,40 @@ private struct ModuleDetail: View {
 
     /// A labelled slider with its own explanation under it, the way the original lays
     /// these out.
+    private static func describeMinutes(_ m: Int) -> String {
+        m % 60 == 0 && m >= 60 ? "\(m / 60) h" : "\(m) min"
+    }
+
+    /// One battery level, as a row of the table: its name, colour, percentage and repeat time.
+    @ViewBuilder
+    private func batteryRow(_ name: String, percent: Binding<Int>, range: ClosedRange<Int>, rgb: Binding<[Double]>, repeatMinutes: Binding<Int>) -> some View {
+        let color = Color(.sRGB, red: rgb.wrappedValue[0], green: rgb.wrappedValue[1], blue: rgb.wrappedValue[2])
+        GridRow {
+            HStack(spacing: 6) {
+                Image(systemName: "battery.25percent").foregroundStyle(color)
+                Text(name).fontWeight(.medium)
+            }
+            ColorPicker("", selection: Binding(
+                get: { color },
+                set: { new in
+                    if let c = NSColor(new).usingColorSpace(.sRGB) {
+                        rgb.wrappedValue = [Double(c.redComponent), Double(c.greenComponent), Double(c.blueComponent)]
+                    }
+                }
+            ), supportsOpacity: false)
+            .labelsHidden()
+            HStack(spacing: 4) {
+                Text("\(percent.wrappedValue)%").monospacedDigit().frame(width: 40, alignment: .trailing)
+                Stepper("", value: percent, in: range).labelsHidden()
+            }
+            HStack(spacing: 4) {
+                Text(repeatMinutes.wrappedValue == 0 ? "Once" : Self.describeMinutes(repeatMinutes.wrappedValue))
+                    .monospacedDigit().frame(width: 52, alignment: .trailing)
+                Stepper("", value: repeatMinutes, in: 0...1440, step: 5).labelsHidden()
+            }
+        }
+    }
+
     private func slider(
         _ title: String,
         value: Binding<Double>,

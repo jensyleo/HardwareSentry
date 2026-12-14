@@ -14,6 +14,10 @@ public enum BluetoothEvent: String, NotificationEventKey, CaseIterable {
     case unpaired = "BluetoothUnpaired"
     // One row per bar, as with Wi-Fi. Per device: two accessories drift independently, and
     // a keyboard on the desk should not be compared with a headset in another room.
+    // A device's battery crossing one of three user-set levels.
+    case batteryYellow = "BluetoothBatteryYellow"
+    case batteryOrange = "BluetoothBatteryOrange"
+    case batteryRed = "BluetoothBatteryRed"
     case signalNone = "BluetoothSignalNone"
     case signalWeak = "BluetoothSignalWeak"
     case signalFair = "BluetoothSignalFair"
