@@ -5,6 +5,15 @@ All notable changes to this project are documented here. The format loosely foll
 [semantic versioning](https://semver.org/). Everything before 0.2.0 is grouped under 0.1.0,
 the first tagged release.
 
+## [2.5.1] - 2026-12-14
+
+### Fixed
+
+- **The battery preview is simpler.** One menu, without a label, lists your accessories and a made-up one
+  of each type; the percentage slider, the Simulate button and the Part menu are gone. The reference
+  picture follows the last level pressed, and Warning, Alert and Critical fire each level at its exact
+  percentage.
+
 ## [2.5.0] - 2026-12-14
 
 ### Added
