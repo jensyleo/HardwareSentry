@@ -155,7 +155,7 @@ public enum BatteryLevel: Int, Sendable, Comparable, CaseIterable {
         }
     }
 
-    var settingsTitle: String {
+    public var settingsTitle: String {
         switch self {
         case .yellow: return "Battery — Warning"
         case .orange: return "Battery — Alert"
@@ -163,7 +163,7 @@ public enum BatteryLevel: Int, Sendable, Comparable, CaseIterable {
         }
     }
 
-    var shortName: String {
+    public var shortName: String {
         switch self {
         case .yellow: return "Warning"
         case .orange: return "Alert"
@@ -256,17 +256,68 @@ public struct SystemBluetoothBatterySource: BluetoothBatterySource {
     public init() {}
 
     public func readings() async -> [BluetoothBatteryReading] {
-        BluetoothAccessoryBattery.levelsByAddress().compactMap { address, percent in
+        let registry = BluetoothAccessoryBattery.levelsByAddress()
+        var result: [BluetoothBatteryReading] = registry.compactMap { address, percent in
             guard let device = IOBluetoothDevice(addressString: address),
                   let name = device.name, !name.isEmpty else { return nil }
-            return BluetoothBatteryReading(
-                name: name,
-                percent: percent,
-                kind: BluetoothDeviceKind.from(
-                    major: UInt32(device.deviceClassMajor),
-                    minor: UInt32(device.deviceClassMinor)
-                )
-            )
+            return BluetoothBatteryReading(name: name, percent: percent, kind: Self.kind(of: device))
         }
+        // What the registry never carries: earbuds and headsets that report through the
+        // undocumented selectors (AirPods: left, right and case). Only connected devices the
+        // registry did not already answer for.
+        for device in (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice]) ?? [] {
+            guard device.isConnected(),
+                  let address = device.addressString,
+                  registry[BluetoothAccessoryBattery.normalise(address)] == nil,
+                  let name = device.name, !name.isEmpty else { continue }
+            let kind = Self.kind(of: device)
+            let multipart = BluetoothAccessoryBattery.multipartLevel(of: device)
+            if !multipart.isEmpty {
+                result += Self.readings(name: name, multipart: multipart, kind: kind)
+            } else if let single = BluetoothAccessoryBattery.singleLevel(of: device) {
+                result.append(BluetoothBatteryReading(name: name, percent: single, kind: kind))
+            }
+        }
+        return result
+    }
+
+    /// One reading per part that answered: "AirPods — Left", "— Right", "— Case", so each
+    /// is tracked, named and (if wanted) given its own levels on its own.
+    static func readings(name: String, multipart: BluetoothAccessoryBattery.MultipartLevel, kind: BluetoothDeviceKind?) -> [BluetoothBatteryReading] {
+        [("Left", multipart.left), ("Right", multipart.right), ("Case", multipart.enclosure)].compactMap { part, percent in
+            percent.map { BluetoothBatteryReading(name: "\(name) \u{2014} \(part)", percent: $0, kind: kind) }
+        }
+    }
+
+    private static func kind(of device: IOBluetoothDevice) -> BluetoothDeviceKind? {
+        BluetoothDeviceKind.from(major: UInt32(device.deviceClassMajor), minor: UInt32(device.deviceClassMinor))
+    }
+}
+
+
+/// What Settings draws to show a battery notice before it happens: the same picture the
+/// notice itself carries, built by the same code.
+public enum BatteryPreview {
+    /// The level a charge falls in, or nil above the Warning level (no notice at all).
+    public static func level(percent: Int, thresholds: BatteryThresholds) -> BatteryLevel? {
+        if percent <= thresholds.red { return .red }
+        if percent <= thresholds.orange { return .orange }
+        if percent <= thresholds.yellow { return .yellow }
+        return nil
+    }
+
+    /// A device type's own picture.
+    public static func kindImage(_ kind: BluetoothDeviceKind) -> NSImage? {
+        Bundle.module.url(forResource: kind.iconBaseName, withExtension: "png").flatMap { NSImage(contentsOf: $0) }
+    }
+
+    /// The notice picture for a device type at `percent`, or nil when no notice would be raised.
+    public static func noticeImage(kind: BluetoothDeviceKind?, thresholds: BatteryThresholds, percent: Int) -> NSImage? {
+        guard let level = level(percent: percent, thresholds: thresholds),
+              let data = BatteryNoticeIcon.data(
+                baseAsset: kind?.iconBaseName ?? "Bluetooth-Module", level: level, percent: percent,
+                color: thresholds.colors.components(for: level), bundle: .module
+              ) else { return nil }
+        return NSImage(data: data)
     }
 }

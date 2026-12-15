@@ -597,7 +597,7 @@ private struct ModuleDetail: View {
 
                     BatteryDeviceLevels(tuning: tuning)
 
-                    BatterySimulator(simulate: simulate)
+                    BatterySimulator(simulate: simulate, tuning: tuning)
 
                     Text("Repeat every \u{201C}Once\u{201D} says it a single time. A level can be switched off with its checkbox in the Icons tab. Batteries are read about once a minute.")
                         .font(.caption)
@@ -1227,20 +1227,111 @@ private struct BatteryDeviceLevels: View {
 
 private struct BatterySimulator: View {
     let simulate: (MonitorSimulation) -> Void
+    @Bindable var tuning: MonitorTuningModel
+    @State private var devices: [BluetoothBatteryReading] = []
     @State private var percent = 8.0
+    @State private var kind = BluetoothDeviceKind.mouse
+    @State private var device = ""
+    @State private var part = ""
+
+    /// What the notice is for: a real accessory by name, or a made-up one of the chosen type.
+    private var deviceName: String {
+        guard !device.isEmpty else { return part.isEmpty ? "" : "\(kind.rawValue.capitalized) (simulated) \u{2014} \(part)" }
+        return part.isEmpty ? device : "\(device) \u{2014} \(part)"
+    }
+
+    private func percentFor(_ level: BatteryLevel) -> Int {
+        let r = tuning.batteryThresholds.resolved(for: deviceName)
+        switch level {
+        case .yellow: return r.yellow
+        case .orange: return r.orange
+        case .red: return r.red
+        }
+    }
+
+    /// One choice for what is simulated: a real accessory by name, or a made-up one of a type
+    /// (tagged with a leading "~"). A real accessory brings its own type.
+    private var choice: Binding<String> {
+        Binding(
+            get: { device.isEmpty ? "~" + kind.rawValue : device },
+            set: { value in
+                if value.hasPrefix("~") {
+                    device = ""
+                    kind = BluetoothDeviceKind(rawValue: String(value.dropFirst())) ?? kind
+                } else {
+                    device = value
+                    if let k = devices.first(where: { $0.name == value })?.kind { kind = k }
+                }
+            }
+        )
+    }
+
+    private var thresholds: BatteryThresholds { tuning.batteryThresholds.resolved(for: deviceName) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 10) {
             Text("Preview").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            HStack {
-                Slider(value: $percent, in: 1...40, step: 1)
-                Text("\(Int(percent))%").monospacedDigit().frame(width: 40, alignment: .trailing)
-                Button("Simulate") { simulate(.bluetoothBattery(percent: Int(percent))) }
+
+            HStack(alignment: .top, spacing: 16) {
+                // The one reference picture: the notice as it would look at the chosen charge.
+                Group {
+                    if let image = BatteryPreview.noticeImage(kind: kind, thresholds: thresholds, percent: Int(percent)) {
+                        Image(nsImage: image).resizable().scaledToFit()
+                    } else {
+                        Image(systemName: "checkmark.circle").font(.largeTitle).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(width: 84, height: 84)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Picker("Device", selection: choice) {
+                            if !devices.isEmpty {
+                                Section("Your accessories") {
+                                    ForEach(devices, id: \.name) { Text($0.name).tag($0.name) }
+                                }
+                            }
+                            Section("Made-up") {
+                                ForEach(BluetoothDeviceKind.allCases, id: \.self) {
+                                    Text($0.rawValue.capitalized).tag("~" + $0.rawValue)
+                                }
+                            }
+                        }
+                        Picker("Part", selection: $part) {
+                            Text("Whole").tag("")
+                            Text("Left").tag("Left")
+                            Text("Right").tag("Right")
+                            Text("Case").tag("Case")
+                        }
+                    }
+                    HStack {
+                        Slider(value: $percent, in: 1...40, step: 1)
+                        Text("\(Int(percent))%").monospacedDigit().frame(width: 40, alignment: .trailing)
+                        Button("Simulate") { simulate(.bluetoothBattery(percent: Int(percent), device: deviceName, kind: kind.rawValue)) }
+                    }
+                    Text(BatteryPreview.level(percent: Int(percent), thresholds: thresholds).map { "\($0.shortName) level" } ?? "Above the Warning level \u{2014} no notice")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
-            Text("Shows the notice a mouse at that charge would get. Above the yellow level there is none. Nothing on this Mac changes.")
+
+            HStack {
+                Button("Warning (\(percentFor(.yellow))%)") { fire(.yellow) }
+                Button("Alert (\(percentFor(.orange))%)") { fire(.orange) }
+                Button("Critical (\(percentFor(.red))%)") { fire(.red) }
+                Button("All three in turn") { simulate(.bluetoothBatterySweep(device: deviceName, kind: kind.rawValue)) }
+                Spacer()
+            }
+            .task { devices = await SystemBluetoothBatterySource().readings().sorted { $0.name < $1.name } }
+
+            Text("Shows the notice for that device, type and part at the chosen charge, or at the exact percentage of a level (a real device uses its own levels). Nothing on this Mac changes.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private func fire(_ level: BatteryLevel) {
+        simulate(.bluetoothBattery(percent: percentFor(level), device: deviceName, kind: kind.rawValue))
     }
 }
 

@@ -180,4 +180,29 @@ struct BluetoothBatteryAlertTests {
         let bad = BatteryThresholds(devices: ["X": [5, 9, 30]]).resolved(for: "X")
         #expect(bad.yellow > bad.orange && bad.orange > bad.red)
     }
+
+    @Test("earbuds give one reading per part that answered, each named by its part")
+    func earbudParts() {
+        let r = SystemBluetoothBatterySource.readings(
+            name: "AirPods", multipart: .init(left: 80, right: nil, enclosure: 40), kind: .headphones)
+        #expect(r.map(\.name) == ["AirPods \u{2014} Left", "AirPods \u{2014} Case"])
+        #expect(r.map(\.percent) == [80, 40])
+        #expect(SystemBluetoothBatterySource.readings(name: "X", multipart: .init(), kind: nil).isEmpty)
+    }
+
+    @Test("a sweep announces Warning, Alert and Critical for a named device by its own levels")
+    func sweep() async {
+        let delivery = CollectingDelivery()
+        let dispatcher = NotificationDispatcher(delivery: delivery)
+        let monitor = BluetoothMonitor(
+            source: ScriptedBluetoothSource(script: []),
+            context: MonitorContext(dispatcher: dispatcher, category: BluetoothMonitor.category),
+            batteryThresholds: BatteryThresholds(devices: ["Mouse": [40, 20, 10]])
+        )
+        await monitor.simulateBatterySweep(device: "Mouse", kind: "mouse", pause: .milliseconds(1))
+        await settle()
+        let events = await delivery.events
+        #expect(events.map(\.name) == ["BluetoothBatteryYellow", "BluetoothBatteryOrange", "BluetoothBatteryRed"])
+        #expect(events.allSatisfy { $0.subject.replacingOccurrences(of: "\u{200B}", with: "") == "Mouse" })
+    }
 }

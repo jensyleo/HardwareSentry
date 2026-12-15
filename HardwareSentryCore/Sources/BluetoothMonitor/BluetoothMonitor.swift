@@ -92,6 +92,7 @@ public actor BluetoothMonitor: Monitor {
     private var batteryThresholds: BatteryThresholds
     private var batteryTracker = BatteryAlertTracker()
     private var batteryPolling: Task<Void, Never>?
+    private var simulationCounter = 0
 
     /// - Parameter signalCooldown: how long after reporting one device's signal level
     ///   before reporting it again. Fifteen seconds, the original's figure.
@@ -131,19 +132,42 @@ public actor BluetoothMonitor: Monitor {
         }
     }
 
-    /// Raises the notice for a made-up accessory at `percent`, for Settings' Simulate control.
-    /// Nothing is recorded as announced, so it never affects the real tracker.
-    public func simulateBattery(percent: Int) async {
-        let t = batteryThresholds
+    /// Raises the notice for `device` (or a made-up one of `kind`) at `percent`, for Settings' Simulate
+    /// control. A real device name is judged by its own levels. Nothing is recorded as announced, so
+    /// it never affects the real tracker.
+    public func simulateBattery(percent: Int, device: String = "", kind: String = "") async {
+        let reading = Self.simulatedReading(percent: percent, device: device, kind: kind)
+        let t = batteryThresholds.resolved(for: reading.name)
         let level: BatteryLevel
         if percent <= t.red { level = .red } else if percent <= t.orange { level = .orange } else if percent <= t.yellow { level = .yellow } else { return }
-        await announceBattery(BluetoothBatteryReading(name: "Magic Mouse (simulated)", percent: percent, kind: .mouse), level: level, thresholds: t)
+        // A preview is clicked in bursts, which the flap detector (four of one subject in twenty
+        // seconds) would swallow into an "Unstable" notice. An invisible, rotating tail on the
+        // subject keeps each preview a subject of its own; the real notices are untouched.
+        simulationCounter += 1
+        await announceBattery(reading, level: level, thresholds: t,
+                              subject: reading.name + String(repeating: "\u{200B}", count: simulationCounter % 12))
     }
 
-    private func announceBattery(_ reading: BluetoothBatteryReading, level: BatteryLevel, thresholds: BatteryThresholds) async {
+    /// Warning, then Alert, then Critical, each at its own percentage for that device.
+    public func simulateBatterySweep(device: String = "", kind: String = "", pause: Duration = .seconds(2)) async {
+        let name = Self.simulatedReading(percent: 0, device: device, kind: kind).name
+        let t = batteryThresholds.resolved(for: name)
+        for level in [BatteryLevel.yellow, .orange, .red] {
+            await simulateBattery(percent: t.percent(for: level), device: device, kind: kind)
+            if level != .red { try? await Task.sleep(for: pause) }
+        }
+    }
+
+    private static func simulatedReading(percent: Int, device: String, kind: String) -> BluetoothBatteryReading {
+        let k = BluetoothDeviceKind(rawValue: kind) ?? .mouse
+        let name = device.isEmpty ? "\(k.rawValue.capitalized) (simulated)" : device
+        return BluetoothBatteryReading(name: name, percent: percent, kind: k)
+    }
+
+    private func announceBattery(_ reading: BluetoothBatteryReading, level: BatteryLevel, thresholds: BatteryThresholds, subject: String? = nil) async {
         await context.notify(
             level.event.rawValue,
-            subject: reading.name,
+            subject: subject ?? reading.name,
             title: level.title(for: reading.name),
             body: "\(reading.name)\nBattery:\t\(reading.percent)%\nLevel:\t\(level.shortName) (at \(thresholds.percent(for: level))% or below)",
             icon: BatteryNoticeIcon.data(

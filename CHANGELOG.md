@@ -5,6 +5,23 @@ All notable changes to this project are documented here. The format loosely foll
 [semantic versioning](https://semver.org/). Everything before 0.2.0 is grouped under 0.1.0,
 the first tagged release.
 
+## [2.5.0] - 2026-12-14
+
+### Added
+
+- **Low-battery notices for AirPods and other earbuds.** A connected pair that the system registry does
+  not cover is read through the same undocumented Bluetooth selectors the device details already use, and
+  each part is watched on its own: "AirPods — Left", "— Right" and "— Case", with the same
+  Warning / Alert / Critical levels, timers, colours and per-device overrides as any accessory. A part
+  that does not answer is simply skipped. These selectors are not public API: each call is guarded and
+  checked against its declared return type, so a macOS release that drops them costs the notices, never a
+  crash.
+- **A fuller battery preview.** Simulate now lets you pick the device (a made-up one or any accessory
+  reporting a battery, which is then judged by its own levels), its type (every Bluetooth kind, so each
+  picture can be seen), and the part (whole, left, right, case). Warning, Alert and Critical buttons fire
+  that level at its exact percentage, and "All three in turn" walks the device down through the three
+  levels a couple of seconds apart. A reference picture shows the notice live at the chosen charge.
+
 ## [2.4.0] - 2026-12-14
 
 ### Added
