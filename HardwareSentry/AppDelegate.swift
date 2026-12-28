@@ -1,10 +1,18 @@
 import AppKit
+import Observation
 import MonitorRegistry
 import SentryContract
 import ThermalMonitor
 import SignalCore
 import SystemIcons
 import USBMonitor
+
+/// Whether the menu bar item is in the menu bar, observable so the scene follows it.
+@MainActor
+@Observable
+final class MenuBarIconState {
+    var isVisible = true
+}
 
 /// Puts the application together and runs it.
 ///
@@ -26,7 +34,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Mirrors the General tab's icon choice for the menu bar scene, which needs a binding
     /// it can write to even though nothing ever writes back through it.
-    var menuBarIconIsVisible: Bool = true
+    ///
+    /// Held in an observable object: this delegate is not observable itself, so a plain
+    /// property here changed without the menu bar scene ever being told, and "No icon
+    /// visible" left the menu bar item in place until the next launch.
+    let menuBarIcon = MenuBarIconState()
     private var dispatcher: NotificationDispatcher!
     private(set) var registry: MonitorRegistry!
     private var bannerDelivery: BannerDelivery!
@@ -265,7 +277,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         eventSettings = EventSettingsModel(preferences: preferences, registry: registry)
         general = GeneralSettingsModel(preferences: preferences)
         general.applyStoredIconVisibility()
-        menuBarIconIsVisible = general.iconVisibility.showsMenuBarIcon
+        menuBarIcon.isVisible = general.iconVisibility.showsMenuBarIcon
         trackIconVisibilityChanges()
         trackAppearanceChanges()
         trackIconOverrideChanges()
@@ -533,7 +545,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
-                self.menuBarIconIsVisible = self.general.iconVisibility.showsMenuBarIcon
+                self.menuBarIcon.isVisible = self.general.iconVisibility.showsMenuBarIcon
                 self.trackIconVisibilityChanges()
             }
         }

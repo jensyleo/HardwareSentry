@@ -13,8 +13,8 @@ struct HardwareSentryApp: App {
         // other people's glyphs, the thing that makes this one findable is that it looks
         // like the application it belongs to.
         MenuBarExtra(isInserted: Binding(
-            get: { delegate.menuBarIconIsVisible },
-            set: { delegate.menuBarIconIsVisible = $0 }
+            get: { delegate.menuBarIcon.isVisible },
+            set: { delegate.menuBarIcon.isVisible = $0 }
         )) {
             Button("About HardwareSentry") {
                 NSApplication.shared.orderFrontStandardAboutPanel(nil)
