@@ -5,6 +5,15 @@ All notable changes to this project are documented here. The format loosely foll
 [semantic versioning](https://semver.org/). Everything before 0.2.0 is grouped under 0.1.0,
 the first tagged release.
 
+## [2.5.2] - 2026-12-28
+
+### Fixed
+
+- **"No icon visible" now removes the menu bar icon at once.** The menu bar item followed a plain
+  property that the interface was never told had changed, so choosing "No icon visible" (or switching
+  between menu bar and dock) left the item in place until the next launch. It now follows an observable
+  setting and appears or disappears as soon as the choice is made.
+
 ## [2.5.1] - 2026-12-14
 
 ### Fixed
